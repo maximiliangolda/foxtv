@@ -166,5 +166,11 @@ launcher/src/…/Net.java       der einzige Netzwerk-Code (Hue Bridge, Open-Mete
 
 MIT. Schrift: Inter © The Inter Project Authors, SIL Open Font License
 (`launcher/assets/fonts/OFL-Inter.txt`). Symbole: [Lucide](https://lucide.dev), ISC-Lizenz
-(`launcher/LICENSE-Lucide-ISC.txt`). Enthält Code und Listen aus dumbtv (MIT, © dumbtv contributors); Konzepte aus
-cleanyourtv / cleanyourtv-firetv (MIT, © Gathin).
+(`launcher/LICENSE-Lucide-ISC.txt`). Enthält Code und Listen aus dumbtv (MIT, © dumbtv contributors,
+`licenses/dumbtv-MIT.txt`); Konzepte aus cleanyourtv-firetv (MIT, © Gathin,
+`licenses/cleanyourtv-firetv-MIT.txt`).
+
+FoxTV ist ein privates Hobbyprojekt und steht in keiner Verbindung zu Amazon, Apple, Google, Philips/Signify
+oder Fox. Fire TV, Alexa, AirPlay, Apple TV, Google TV und Philips Hue sind Marken ihrer jeweiligen Inhaber
+und werden nur genannt, um zu beschreiben, womit FoxTV zusammenarbeitet. Nutzung auf eigene Verantwortung;
+`./foxtv.sh undo` macht die Änderungen am Fire TV rückgängig.
