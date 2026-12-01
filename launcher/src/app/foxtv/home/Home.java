@@ -1,0 +1,1258 @@
+package app.foxtv.home;
+
+import android.app.Activity;
+import android.app.ActivityOptions;
+import android.animation.ObjectAnimator;
+import android.content.ActivityNotFoundException;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.graphics.Color;
+import android.graphics.Rect;
+import android.net.Uri;
+import android.os.Bundle;
+import android.content.pm.PackageManager;
+import android.provider.Settings;
+import android.text.format.DateFormat;
+import android.text.format.DateUtils;
+import android.view.FocusFinder;
+import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.ViewTreeObserver;
+import android.view.animation.DecelerateInterpolator;
+import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextClock;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * The home screen, laid out like Apple TV and Google TV:
+ *
+ *   date                                         [options] [settings]  time
+ *   App name                       (the "top shelf": the focused app's blurred
+ *   Favorit · zuletzt geöffnet …    artwork and colour behind it)
+ *   Favoriten           ▢ ▢ ▢ ▢ ▢   large cards, your order
+ *   Zuletzt verwendet   ▢ ▢ ▢ ▢ ▢   other apps you opened, newest first
+ *   Alle Apps           ▢ ▢ ▢ ▢ ▢   everything else, A–Z
+ *
+ * Nothing else: no ads, no recommendations, no network.
+ */
+public final class Home extends Activity {
+    static volatile boolean inFront;
+
+    static final int FAVORITES = 0, RECENTS = 1, ALL = 2, FOLDER = 10;
+    static final int[] ACCENTS = {0xFFFFFFFF, 0xFF4C8DFF, 0xFF3FD0C9, 0xFF5BD67A, 0xFFFFB547, 0xFFFF6FA8, 0xFFA78BFA};
+    static final String[] ACCENT_NAMES = {"Weiß", "Blau", "Türkis", "Grün", "Bernstein", "Rosa", "Violett"};
+    static final String[] BG_NAMES = {"Ambient", "Farbverlauf", "Schwarz", "Graphit", "Schiefer", "Mitternacht"};
+    static final String[] CLOCK_NAMES = {"System", "24 Stunden", "12 Stunden"};
+
+    Apps apps;
+    private ScrollView scroll;
+    private LinearLayout content;
+    private final Rect where = new Rect();
+    private Ambient ambient;
+    private TextClock clock;
+    private TextView title, meta;
+    private TextView favLabel, recentLabel, allLabel;
+    private HorizontalScrollView favScroll, recentScroll;
+    private LinearLayout favRow, recentRow;
+    private Grid grid;
+    private Chip optionsChip, castChip, lightChip, searchChip;
+    private Weather weather;
+    private TextView nowPlaying;
+    private boolean airplayLive;
+    private LinearLayout folderBox;
+    private final List<HorizontalScrollView> folderScrolls = new ArrayList<>();
+    private Sheet sheet;
+    private final List<Tile> tiles = new ArrayList<>();
+    private Tile current;
+    private App moving;
+    private boolean stale, away = true;
+
+    private final BroadcastReceiver packages = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context c, Intent i) {
+            if (inFront) refresh();
+            else stale = true;
+        }
+    };
+
+    float dp(float v) {
+        return v * getResources().getDisplayMetrics().density;
+    }
+
+    int px(float v) {
+        return Math.round(dp(v));
+    }
+
+    int accent() {
+        return ACCENTS[clamp(apps.prefs.getInt("accent", 1), ACCENTS.length)];
+    }
+
+    private static int clamp(int i, int n) {
+        return ((i % n) + n) % n;
+    }
+
+    // ---------------------------------------------------------------- lifecycle
+
+    @Override
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        Ui.init(this);
+        L.init(this);
+        apps = new Apps(this);
+        setContentView(build());
+        IntentFilter f = new IntentFilter();
+        f.addAction(Intent.ACTION_PACKAGE_ADDED);
+        f.addAction(Intent.ACTION_PACKAGE_REMOVED);
+        f.addAction(Intent.ACTION_PACKAGE_CHANGED);
+        f.addDataScheme("package");
+        registerReceiver(packages, f);
+        applyPrefs();
+        refresh();
+        focusFirst();
+        if (reopenOptions) {
+            reopenOptions = false;
+            getWindow().getDecorView().post(this::options);
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        unregisterReceiver(packages);
+        super.onDestroy();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        inFront = true;
+        Guard.arrived(this);
+        if (weather != null) weather.refresh(false);
+        checkAirPlay();
+        if (current != null) Hue.follow(this, current.app.color);
+        watchAirPlay.run();
+        if (stale) {
+            stale = false;
+            refresh();
+        }
+        if (away) {
+            away = false;
+            enter();
+        }
+        final View decor = getWindow().getDecorView();
+        decor.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
+            @Override
+            public boolean onPreDraw() {
+                decor.getViewTreeObserver().removeOnPreDrawListener(this);
+                decor.post(Guard::shown);
+                return true;
+            }
+        });
+        decor.invalidate();
+    }
+
+    @Override
+    protected void onPause() {
+        getWindow().getDecorView().removeCallbacks(watchAirPlay);
+        inFront = false;
+        away = true;
+        endMove();
+        super.onPause();
+    }
+
+    /** HOME while already home: back to the start. */
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        sheet.close();
+        endMove();
+        focusFirst();
+        if (inFront) enter();
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (sheet.isOpen()) sheet.goBack();
+        else if (moving != null) endMove();
+        else focusFirst();
+    }
+
+    // ---------------------------------------------------------------- layout
+
+    private View build() {
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(Color.BLACK);
+        ambient = new Ambient(this);
+        root.addView(ambient, new FrameLayout.LayoutParams(-1, -1));
+
+        // Scrolling is done in focused(): Android's own scroll-to-focus ignores the section title
+        // above a card and its name below it.
+        scroll = new ScrollView(this) {
+            @Override
+            protected int computeScrollDeltaToGetChildRectOnScreen(Rect r) {
+                return 0;
+            }
+
+            /** Fade only at the top, so the name under a card at the bottom stays readable. */
+            @Override
+            protected float getBottomFadingEdgeStrength() {
+                return 0;
+            }
+        };
+        scroll.setVerticalScrollBarEnabled(false);
+        scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        scroll.setClipChildren(false);
+        scroll.setFillViewport(true);
+        scroll.setVerticalFadingEdgeEnabled(true);
+        scroll.setFadingEdgeLength(px(48));
+        content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setClipChildren(false);
+        content.setPadding(0, px(26), 0, px(60));
+        scroll.addView(content);
+        root.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
+
+        // Top bar: date left; buttons and the time right.
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(px(48), 0, px(48), 0);
+        bar.setClipChildren(false);
+        TextClock date = Ui.style(new TextClock(this), Ui.medium, 16, 0xB3FFFFFF);
+        String datePattern = DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEEdMMMM");
+        date.setFormat12Hour(datePattern);
+        date.setFormat24Hour(datePattern);
+        bar.addView(date);
+        bar.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
+        searchChip = new Chip(this, R.drawable.ic_search, "Suchen", this::search);
+        castChip = new Chip(this, R.drawable.ic_cast, "Streamen", this::cast);
+        lightChip = new Chip(this, R.drawable.ic_light, "Licht", this::light);
+        optionsChip = new Chip(this, R.drawable.ic_options, "Optionen", this::options);
+        Chip settingsChip = new Chip(this, R.drawable.ic_settings, "Einstellungen", this::fireSettings);
+        for (Chip c : new Chip[] {searchChip, castChip, lightChip, optionsChip, settingsChip}) {
+            LinearLayout.LayoutParams chipLp = new LinearLayout.LayoutParams(-2, -2);
+            chipLp.leftMargin = px(8);
+            bar.addView(c, chipLp);
+        }
+        // Weather and time sit in a frosted pill, so they read as status, not as buttons.
+        LinearLayout status = new LinearLayout(this);
+        status.setOrientation(LinearLayout.HORIZONTAL);
+        status.setGravity(Gravity.CENTER_VERTICAL);
+        status.setPadding(px(16), 0, px(18), 0);
+        android.graphics.drawable.GradientDrawable pill = new android.graphics.drawable.GradientDrawable();
+        pill.setColor(0x1FFFFFFF);
+        pill.setStroke(Math.max(1, px(1)), 0x14FFFFFF);
+        pill.setCornerRadius(dp(20));
+        status.setBackground(pill);
+        weather = new Weather(this);
+        LinearLayout.LayoutParams wLp = new LinearLayout.LayoutParams(-2, -2);
+        wLp.rightMargin = px(14);
+        status.addView(weather, wLp);
+        clock = Ui.style(new TextClock(this), Ui.display, 20, Color.WHITE);
+        status.addView(clock);
+        LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(-2, px(40));
+        sLp.leftMargin = px(18);
+        bar.addView(status, sLp);
+        content.addView(bar);
+
+        // Top shelf: the focused app.
+        title = Ui.style(new TextView(this), Ui.display, 44, Color.WHITE);
+        title.setSingleLine();
+        title.setLetterSpacing(-0.01f);
+        title.setShadowLayer(dp(16), 0, dp(2), 0x80000000);
+        title.setPadding(px(48), px(50), px(48), 0);
+        content.addView(title);
+        meta = Ui.style(new TextView(this), Ui.text, 16, 0xA6FFFFFF);
+        meta.setSingleLine();
+        meta.setPadding(px(50), px(10), px(48), 0);
+        content.addView(meta);
+        nowPlaying = buildNowPlaying();
+        LinearLayout.LayoutParams npLp = new LinearLayout.LayoutParams(-2, px(40));
+        npLp.leftMargin = px(44);
+        npLp.topMargin = px(18);
+        content.addView(nowPlaying, npLp);
+
+        favLabel = section("Favoriten");
+        favLabel.setPadding(px(48), px(36), px(48), 0);
+        content.addView(favLabel);
+        favScroll = row();
+        favRow = (LinearLayout) favScroll.getChildAt(0);
+        content.addView(favScroll);
+
+        recentLabel = section("Zuletzt verwendet");
+        content.addView(recentLabel);
+        recentScroll = row();
+        recentRow = (LinearLayout) recentScroll.getChildAt(0);
+        content.addView(recentScroll);
+
+        folderBox = new LinearLayout(this);
+        folderBox.setOrientation(LinearLayout.VERTICAL);
+        folderBox.setClipChildren(false);
+        content.addView(folderBox);
+
+        allLabel = section("Alle Apps");
+        content.addView(allLabel);
+        grid = new Grid(this, px(136), px(76), px(22), px(56));
+        grid.setPadding(px(48), px(14), px(48), px(40));
+        content.addView(grid);
+
+        sheet = new Sheet(this);
+        root.addView(sheet, new FrameLayout.LayoutParams(-1, -1));
+        return root;
+    }
+
+    private TextView section(String name) {
+        TextView t = Ui.style(new TextView(this), Ui.display, 19, 0xF2FFFFFF);
+        t.setText(L.s(name));
+        t.setPadding(px(48), px(10), px(48), 0);
+        return t;
+    }
+
+    /** A horizontal row that scrolls under the screen edges and keeps the focus glow visible. */
+    private HorizontalScrollView row() {
+        HorizontalScrollView s = new HorizontalScrollView(this) {
+            // Scrolling is animated in reveal(), not jumped by Android.
+            @Override
+            protected int computeScrollDeltaToGetChildRectOnScreen(Rect r) {
+                return 0;
+            }
+        };
+        s.setHorizontalScrollBarEnabled(false);
+        s.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        s.setClipChildren(false);
+        s.setClipToPadding(false);
+        s.setPadding(px(48), px(14), px(48), px(40));
+        LinearLayout r = new LinearLayout(this);
+        r.setOrientation(LinearLayout.HORIZONTAL);
+        r.setClipChildren(false);
+        s.addView(r);
+        return s;
+    }
+
+    /** Rebuilds the rows from the installed apps, keeping the focus where it was. */
+    void refresh() {
+        String keepPkg = current != null ? current.app.pkg : null;
+        int keepSection = current != null ? current.section : -1;
+        boolean keepFocus = current != null && current.isFocused();
+        apps.reload();
+        tiles.clear();
+        favRow.removeAllViews();
+        recentRow.removeAllViews();
+        grid.removeAllViews();
+        current = null;
+
+        for (App a : apps.favorites) addToRow(favRow, tile(a, FAVORITES, true), 176, 99);
+        for (App a : apps.recents) addToRow(recentRow, tile(a, RECENTS, false), 136, 76);
+        folderBox.removeAllViews();
+        folderScrolls.clear();
+        int f = 0;
+        for (java.util.Map.Entry<String, List<App>> e : apps.folders.entrySet()) {
+            int section = FOLDER + f++;
+            if (e.getValue().isEmpty()) continue;
+            folderBox.addView(section(e.getKey()));
+            HorizontalScrollView hs = row();
+            LinearLayout r = (LinearLayout) hs.getChildAt(0);
+            for (App a : e.getValue()) addToRow(r, tile(a, section, false), 136, 76);
+            folderBox.addView(hs);
+            folderScrolls.add(hs);
+        }
+        for (App a : apps.others) grid.addView(tile(a, ALL, false));
+
+        boolean anyFav = !apps.favorites.isEmpty();
+        favLabel.setText(L.s(anyFav ? "Favoriten" : "Favoriten  ·  ☰ auf einer App drücken, um sie hier anzuheften"));
+        favScroll.setVisibility(anyFav ? View.VISIBLE : View.GONE);
+        boolean anyRecent = !apps.recents.isEmpty();
+        recentLabel.setVisibility(anyRecent ? View.VISIBLE : View.GONE);
+        recentScroll.setVisibility(anyRecent ? View.VISIBLE : View.GONE);
+        allLabel.setVisibility(apps.others.isEmpty() ? View.GONE : View.VISIBLE);
+
+        if (!keepFocus) return;
+        Tile back = find(keepPkg, keepSection);
+        if (back != null) back.requestFocus();
+        else focusFirst();
+    }
+
+    private void addToRow(LinearLayout row, Tile t, int w, int h) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(px(w), px(h));
+        lp.rightMargin = px(22);
+        row.addView(t, lp);
+    }
+
+    private Tile tile(App a, int section, boolean big) {
+        Tile t = new Tile(this, a, section, big);
+        tiles.add(t);
+        Art.load(this, a, this::artReady);
+        return t;
+    }
+
+    /** The card for an app in a section, else in any section. */
+    private Tile find(String pkg, int section) {
+        Tile any = null;
+        for (Tile t : tiles) {
+            if (!t.app.pkg.equals(pkg)) continue;
+            if (t.section == section) return t;
+            if (any == null) any = t;
+        }
+        return any;
+    }
+
+    private void artReady(App a) {
+        for (Tile t : tiles) if (t.app == a) t.invalidate();
+        if (current != null && current.app == a) showAmbient(a);
+    }
+
+    /** Position of a card within its section. */
+    private int indexIn(Tile t) {
+        int i = 0;
+        for (Tile x : tiles) {
+            if (x == t) return i;
+            if (x.section == t.section) i++;
+        }
+        return 0;
+    }
+
+    /** Focuses the card now at this place of a section (the next one after a removal), else the one before. */
+    private void focusAt(int section, int index) {
+        Tile last = null;
+        int i = 0;
+        for (Tile x : tiles) {
+            if (x.section != section) continue;
+            if (i++ == index) {
+                x.requestFocus();
+                return;
+            }
+            last = x;
+        }
+        if (last != null) last.requestFocus();
+        else focusFirst();
+    }
+
+    void focusFirst() {
+        View first = airplayLive && nowPlaying.getVisibility() == View.VISIBLE ? nowPlaying
+                : favRow.getChildCount() > 0 ? favRow.getChildAt(0)
+                : recentRow.getChildCount() > 0 ? recentRow.getChildAt(0)
+                : grid.getChildCount() > 0 ? grid.getChildAt(0) : optionsChip;
+        first.requestFocus();
+        glide(favScroll, "scrollX", 0);
+        glide(recentScroll, "scrollX", 0);
+        for (HorizontalScrollView hs : folderScrolls) glide(hs, "scrollX", 0);
+        glide(scroll, "scrollY", 0);
+    }
+
+    void lockContent(boolean lock) {
+        scroll.setDescendantFocusability(lock ? ViewGroup.FOCUS_BLOCK_DESCENDANTS : ViewGroup.FOCUS_AFTER_DESCENDANTS);
+    }
+
+    // ---------------------------------------------------------------- focus
+
+    void focused(Tile t) {
+        current = t;
+        setShelf(t.app.label, describe(t.app));
+        showAmbient(t.app);
+        reveal(t);
+        if (inFront) Hue.follow(this, t.app.color);
+    }
+
+    /**
+     * Favourites keep the top shelf on screen. Lower rows scroll just far enough that the card,
+     * its section title above and its name below are all visible.
+     */
+    private void reveal(Tile t) {
+        if (t.getParent() != null && t.getParent().getParent() instanceof HorizontalScrollView) {
+            HorizontalScrollView hs = (HorizontalScrollView) t.getParent().getParent();
+            View r = (View) t.getParent();
+            int left = r.getLeft() + t.getLeft() - px(48), right = r.getLeft() + t.getRight() + px(48);
+            int x = hs.getScrollX(), w = hs.getWidth();
+            if (right > x + w) x = right - w;
+            if (left < x) x = left;
+            int max = Math.max(0, r.getWidth() + hs.getPaddingLeft() + hs.getPaddingRight() - w);
+            glide(hs, "scrollX", Math.max(0, Math.min(max, x)));
+        }
+        if (t.section == FAVORITES) {
+            glide(scroll, "scrollY", 0);
+            return;
+        }
+        t.getDrawingRect(where);
+        content.offsetDescendantRectToMyCoords(t, where);
+        boolean firstRow = t.section != ALL || where.top - grid.getTop() < px(40);
+        int top = where.top - px(firstRow ? 58 : 26);
+        int bottom = where.bottom + px(60);
+        int y = scroll.getScrollY(), h = scroll.getHeight();
+        if (bottom > y + h) y = bottom - h;
+        if (top < y) y = top;
+        glide(scroll, "scrollY", Math.max(0, y));
+    }
+
+    void chipFocused(Chip c) {
+        ambient.show(null, 0);       // the top bar is a calm zone: the app colour fades out
+        current = null;
+        String sub = c == optionsChip ? "Aussehen, Ordner, Wetter"
+                : c == castChip ? "Vom Handy auf den Fernseher"
+                : c == searchChip ? "Apps nach Namen finden"
+                : c == lightChip ? (Hue.paired(this) ? apps.prefs.getString("hue.roomName", "Philips Hue") : "Philips Hue verbinden")
+                : "Fire TV-Einstellungen";
+        setShelf(c.name, sub);
+        glide(scroll, "scrollY", 0);
+    }
+
+    /** Scrolls with a soft ease-out instead of a jump; a new target takes over mid-flight. */
+    private void glide(View v, String axis, int to) {
+        Object running = v.getTag();
+        if (running instanceof ObjectAnimator) ((ObjectAnimator) running).cancel();
+        int from = axis.equals("scrollX") ? v.getScrollX() : v.getScrollY();
+        if (from == to) return;
+        ObjectAnimator a = ObjectAnimator.ofInt(v, axis, from, to);
+        a.setDuration(340);
+        a.setInterpolator(new DecelerateInterpolator(2.4f));
+        v.setTag(a);
+        a.start();
+    }
+
+    /** Coming home: the screen settles in from slightly below, like a card being put down. */
+    private void enter() {
+        content.animate().cancel();
+        content.setAlpha(0);
+        content.setTranslationY(dp(18));
+        content.animate().alpha(1).translationY(0).setDuration(460)
+                .setInterpolator(new DecelerateInterpolator(2.4f)).start();
+        ambient.setAlpha(0);
+        ambient.animate().alpha(1).setDuration(600).start();
+    }
+
+    private String describe(App a) {
+        StringBuilder s = new StringBuilder();
+        if (apps.isFavorite(a)) s.append(L.s("Favorit")).append("  ·  ");
+        long used = apps.lastUsed(a);
+        long now = System.currentTimeMillis();
+        if (used > 0 && now - used < DateUtils.MINUTE_IN_MILLIS) {
+            s.append(L.s("Gerade eben geöffnet"));
+        } else if (used > 0) {
+            s.append(L.en ? "Opened " : "Zuletzt geöffnet ").append(L.ago(used, now));
+        } else {
+            s.append(L.s("Noch nicht geöffnet"));
+        }
+        return s.toString();
+    }
+
+    private void setShelf(String head, String sub) {
+        head = L.s(head);
+        sub = L.s(sub);
+        meta.setText(sub);
+        if (head.contentEquals(title.getText())) return;
+        title.setText(head);
+        title.setAlpha(0.15f);
+        title.setTranslationX(dp(8));
+        title.animate().alpha(1).translationX(0).setDuration(260).start();
+        meta.setAlpha(0);
+        meta.animate().alpha(1).setStartDelay(80).setDuration(260).start();
+    }
+
+    private void showAmbient(App a) {
+        // Grey artwork (a white banner) would only leave a grey haze: then the screen stays black.
+        ambient.show(a.color != 0 ? a.blur : null, a.color != 0 ? a.color : (a.banner ? 0 : accent()));
+    }
+
+    // ---------------------------------------------------------------- keys
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent e) {
+        int code = e.getKeyCode();
+        boolean down = e.getAction() == KeyEvent.ACTION_DOWN;
+
+        if (moving != null) {
+            if (code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT) {
+                if (down) moveBy(code == KeyEvent.KEYCODE_DPAD_LEFT ? -1 : 1);
+                return true;
+            }
+            if (code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN) return true;
+            if (down && (code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER
+                    || code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_MENU)) {
+                endMove();
+                return true;
+            }
+        }
+
+        if (code == KeyEvent.KEYCODE_MENU && !sheet.isOpen()) {
+            if (down && e.getRepeatCount() == 0) {
+                View f = getCurrentFocus();
+                if (f instanceof Tile) menu((Tile) f);
+                else options();
+            }
+            return true;
+        }
+
+        // ◀ ▶ stay in their row (Android would jump diagonally into another one at the end).
+        // Nowhere to go: bump the card instead of doing nothing.
+        if (down && !sheet.isOpen()) {
+            int dir = direction(code);
+            View f = getCurrentFocus();
+            if (dir != 0 && (f instanceof Tile || f instanceof Chip)) {
+                View next = FocusFinder.getInstance().findNextFocus((ViewGroup) scroll, f, dir);
+                boolean horizontal = dir == View.FOCUS_LEFT || dir == View.FOCUS_RIGHT;
+                if (next == null || (horizontal && !sameRow(f, next))) {
+                    if (f instanceof Tile) {
+                        ((Tile) f).nudge(dir == View.FOCUS_LEFT ? -1 : dir == View.FOCUS_RIGHT ? 1 : 0,
+                                dir == View.FOCUS_UP ? -1 : dir == View.FOCUS_DOWN ? 1 : 0);
+                    }
+                    return true;
+                }
+            }
+        }
+        return super.dispatchKeyEvent(e);
+    }
+
+    private final int[] locA = new int[2], locB = new int[2];
+
+    private boolean sameRow(View a, View b) {
+        a.getLocationOnScreen(locA);
+        b.getLocationOnScreen(locB);
+        float centerB = locB[1] + b.getHeight() * b.getScaleY() / 2f;
+        return centerB >= locA[1] && centerB <= locA[1] + a.getHeight() * a.getScaleY();
+    }
+
+    private static int direction(int code) {
+        switch (code) {
+            case KeyEvent.KEYCODE_DPAD_LEFT: return View.FOCUS_LEFT;
+            case KeyEvent.KEYCODE_DPAD_RIGHT: return View.FOCUS_RIGHT;
+            case KeyEvent.KEYCODE_DPAD_UP: return View.FOCUS_UP;
+            case KeyEvent.KEYCODE_DPAD_DOWN: return View.FOCUS_DOWN;
+            default: return 0;
+        }
+    }
+
+    // ---------------------------------------------------------------- actions
+
+    void launch(Tile t) {
+        try {
+            Bundle zoom = ActivityOptions.makeScaleUpAnimation(t, 0, 0, t.getWidth(), t.getHeight()).toBundle();
+            startActivity(t.app.launchIntent(), zoom);
+            apps.used(t.app);
+            stale = true;
+        } catch (ActivityNotFoundException | SecurityException e) {
+            Toast.makeText(this, t.app.label + (L.en ? " can't be opened" : " lässt sich nicht öffnen"), Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    void menu(final Tile t) {
+        final App a = t.app;
+        final boolean fav = apps.isFavorite(a);
+        List<Sheet.Row> rows = new ArrayList<>();
+        rows.add(new Sheet.Row("Öffnen", () -> launch(t)));
+        rows.add(new Sheet.Row(fav ? "Aus Favoriten" : "Zu Favoriten", () -> {
+            apps.toggleFavorite(a);
+            refresh();
+            Tile n = find(a.pkg, fav ? ALL : FAVORITES);
+            if (n != null) n.requestFocus();
+        }));
+        if (fav && apps.favorites.size() > 1) rows.add(new Sheet.Row("Verschieben", () -> startMove(a)));
+        final String folder = apps.folderOf(a);
+        rows.add(Sheet.Row.link("Ordner", folder == null ? "" : folder, () -> folderMenu(a)));
+        rows.add(new Sheet.Row("Ausblenden", () -> {
+            int section = t.section, index = indexIn(t);
+            apps.hide(a, true);
+            refresh();
+            focusAt(section, index);
+        }));
+        rows.add(new Sheet.Row("App-Info", () -> open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.fromParts("package", a.pkg, null)))));
+        sheet.open(a.label, describe(a), rows);
+    }
+
+    private void startMove(App a) {
+        Tile t = find(a.pkg, FAVORITES);
+        if (t == null) return;
+        moving = a;
+        t.requestFocus();
+        t.setMoving(true);
+        setShelf(a.label, "Verschieben mit ◀ ▶, ablegen mit OK");
+    }
+
+    private void moveBy(int d) {
+        if (!apps.move(moving, d)) {
+            Tile t = find(moving.pkg, FAVORITES);
+            if (t != null) t.nudge(d, 0);
+            return;
+        }
+        App a = moving;
+        refresh();
+        Tile t = find(a.pkg, FAVORITES);
+        if (t != null) {
+            t.requestFocus();
+            t.setMoving(true);
+            setShelf(a.label, "Verschieben mit ◀ ▶, ablegen mit OK");
+        }
+    }
+
+    private void endMove() {
+        if (moving == null) return;
+        Tile t = find(moving.pkg, FAVORITES);
+        moving = null;
+        if (t != null) {
+            t.setMoving(false);
+            setShelf(t.app.label, describe(t.app));
+        }
+    }
+
+    void options() {
+        List<Sheet.Row> rows = new ArrayList<>();
+        rows.add(new Sheet.Row("Sprache", () -> L.NAMES[clamp(apps.prefs.getInt("lang", 0), 3)], d -> {
+            apps.prefs.edit().putInt("lang", clamp(apps.prefs.getInt("lang", 0) + d, 3)).apply();
+            // Rebuild everything in the new language, with the options open again.
+            getWindow().getDecorView().removeCallbacks(relaunch);
+            getWindow().getDecorView().postDelayed(relaunch, 700);
+        }));
+        rows.add(new Sheet.Row("Hintergrund", () -> BG_NAMES[clamp(apps.prefs.getInt("bg", 0), BG_NAMES.length)],
+                d -> step("bg", d, BG_NAMES.length)));
+        rows.add(new Sheet.Row("Akzentfarbe", () -> ACCENT_NAMES[clamp(apps.prefs.getInt("accent", 1), ACCENTS.length)],
+                d -> step("accent", d, ACCENTS.length)));
+        rows.add(new Sheet.Row("Uhr", () -> CLOCK_NAMES[clamp(apps.prefs.getInt("clock", 0), 3)],
+                d -> step("clock", d, 3)));
+        rows.add(Sheet.Row.link("Wetter", apps.prefs.getString("w.name", "Aus"), this::weatherMenu));
+        rows.add(Sheet.Row.link(L.en ? "Folders" : "Ordner", String.valueOf(apps.folderNames().size()), this::foldersMenu));
+        rows.add(Sheet.Row.link("Ausgeblendet", String.valueOf(apps.hidden.size()), this::hiddenApps));
+        rows.add(new Sheet.Row("Verlauf löschen", () -> {
+            apps.prefs.edit().remove("recent").apply();
+            refresh();
+            focusFirst();
+        }));
+        rows.add(new Sheet.Row("Pro-Tasten 1 & 2", this::remoteHelp));
+        rows.add(new Sheet.Row("Fire TV-Einstellungen", this::fireSettings));
+        rows.add(new Sheet.Row("Amazon-Startseite", () -> Guard.amazon(this)));
+        String version = "";
+        try {
+            version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (Exception ignored) {
+        }
+        sheet.open("FoxTV", "Version " + version, rows);
+    }
+
+    /** After a language change: build the screen anew and reopen the options. */
+    private final Runnable relaunch = () -> {
+        reopenOptions = true;
+        recreate();
+    };
+    private static boolean reopenOptions;
+
+    private void step(String key, int d, int n) {
+        apps.prefs.edit().putInt(key, clamp(apps.prefs.getInt(key, key.equals("accent") ? 1 : 0) + d, n)).apply();
+        applyPrefs();
+    }
+
+    private void applyPrefs() {
+        ambient.setMode(clamp(apps.prefs.getInt("bg", 0), BG_NAMES.length));
+        int c = clamp(apps.prefs.getInt("clock", 0), 3);
+        String h24 = "HH:mm", h12 = "h:mm";
+        clock.setFormat24Hour(c == 2 ? h12 : h24);
+        clock.setFormat12Hour(c == 1 ? h24 : h12);
+        for (Tile t : tiles) t.invalidate();
+        if (current != null) showAmbient(current.app);
+    }
+
+    private void hiddenApps() {
+        List<Sheet.Row> rows = new ArrayList<>();
+        for (final App a : apps.hidden) {
+            rows.add(new Sheet.Row(a.label, () -> {
+                apps.hide(a, false);
+                refresh();
+                Tile t = find(a.pkg, ALL);
+                if (t != null) t.requestFocus();
+            }));
+        }
+        if (rows.isEmpty()) rows.add(Sheet.Row.info("Keine ausgeblendeten Apps"));
+        sheet.open("Ausgeblendet", "OK zeigt sie wieder", rows);
+        sheet.back(this::options);
+    }
+
+    // ---------------------------------------------------------------- search
+
+    /** Finds apps by name while typing; films and series are left to the remote's voice search. */
+    private void search() {
+        sheet.keyboard("Suchen", "App-Name", "", q -> {
+            List<App> hits = matches(q);
+            if (!hits.isEmpty()) {
+                sheet.close();
+                launchApp(hits.get(0));
+            }
+        }, q -> {
+            List<Sheet.Row> rows = new ArrayList<>();
+            if (q.isEmpty()) {
+                rows.add(Sheet.Row.info("Filme & Serien: Mikrofon-Taste"));
+                return rows;
+            }
+            for (final App a : matches(q)) {
+                if (rows.size() == 3) break;
+                rows.add(new Sheet.Row(a.label, () -> launchApp(a)));
+            }
+            if (rows.isEmpty()) rows.add(Sheet.Row.info("Keine App gefunden"));
+            return rows;
+        });
+    }
+
+    private List<App> matches(String q) {
+        String needle = fold(q);
+        List<App> hits = new ArrayList<>();
+        List<App> all = new ArrayList<>(apps.favorites);
+        all.addAll(apps.others);
+        for (List<App> f : apps.folders.values()) all.addAll(f);
+        for (App a : all) {
+            if (!hits.contains(a) && fold(a.label).contains(needle)) hits.add(a);
+        }
+        // Names that start with the query first ("Net" → Netflix before Disney+ Network).
+        java.util.Collections.sort(hits, (x, y) -> Boolean.compare(!fold(x.label).startsWith(needle),
+                !fold(y.label).startsWith(needle)));
+        return hits;
+    }
+
+    private void launchApp(App a) {
+        Tile t = find(a.pkg, FAVORITES);
+        if (t == null) t = find(a.pkg, ALL);
+        if (t != null) launch(t);
+        else open(a.launchIntent());
+    }
+
+    /** Lower case without accents, so "Arte" finds "ARTE" and "ZDF Mediathek" finds "zdf". */
+    private static String fold(String s) {
+        return java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD)
+                .replaceAll("\\p{M}", "").toLowerCase(Locale.ROOT).trim();
+    }
+
+    // ---------------------------------------------------------------- folders
+
+    private void folderMenu(final App a) {
+        List<Sheet.Row> rows = new ArrayList<>();
+        final String current = apps.folderOf(a);
+        for (final String f : apps.folderNames()) {
+            if (f.equals(current)) continue;
+            rows.add(new Sheet.Row(f, () -> putInFolder(a, f)));
+        }
+        rows.add(new Sheet.Row("Neuer Ordner …", () -> sheet.input("Neuer Ordner", "z. B. Kinder", "",
+                name -> {
+                    sheet.close();
+                    putInFolder(a, name);
+                })));
+        if (current != null) rows.add(new Sheet.Row("Aus Ordner nehmen", () -> putInFolder(a, null)));
+        sheet.open("Ordner", a.label, rows);
+    }
+
+    private void putInFolder(App a, String folder) {
+        apps.setFolder(a, folder);
+        refresh();
+        int i = folder == null ? -1 : apps.folderNames().indexOf(folder.replace("|", " ").trim());
+        Tile t = find(a.pkg, i < 0 ? ALL : FOLDER + i);
+        if (t != null) t.requestFocus();
+    }
+
+    private void foldersMenu() {
+        List<Sheet.Row> rows = new ArrayList<>();
+        for (final String f : apps.folderNames()) {
+            List<App> in = apps.folders.get(f);
+            rows.add(Sheet.Row.link(f, String.valueOf(in == null ? 0 : in.size()), () -> folderEdit(f)));
+        }
+        if (rows.isEmpty()) rows.add(Sheet.Row.info("Noch keine Ordner. ☰ auf einer App › Ordner"));
+        sheet.open("Ordner", null, rows);
+        sheet.back(this::options);
+    }
+
+    private void folderEdit(final String f) {
+        List<Sheet.Row> rows = new ArrayList<>();
+        rows.add(new Sheet.Row("Umbenennen", () -> sheet.input("Umbenennen", f, f, name -> {
+            apps.renameFolder(f, name);
+            sheet.close();
+            refresh();
+        })));
+        rows.add(new Sheet.Row("Nach oben", () -> {
+            apps.moveFolder(f, -1);
+            refresh();
+        }));
+        rows.add(new Sheet.Row("Nach unten", () -> {
+            apps.moveFolder(f, 1);
+            refresh();
+        }));
+        rows.add(new Sheet.Row("Löschen", () -> {
+            apps.deleteFolder(f);
+            refresh();
+        }));
+        sheet.open(f, null, rows);
+        sheet.back(this::foldersMenu);
+    }
+
+    // ---------------------------------------------------------------- streaming to the TV
+
+    static final String AIRPLAY = "io.github.jqssun.airplay";
+    private static final String MIRROR = "com.amazon.cast.sink";
+
+    private void cast() {
+        List<Sheet.Row> rows = new ArrayList<>();
+        final PackageManager pm = getPackageManager();
+        final Intent airplay = pm.getLeanbackLaunchIntentForPackage(AIRPLAY) != null
+                ? pm.getLeanbackLaunchIntentForPackage(AIRPLAY) : pm.getLaunchIntentForPackage(AIRPLAY);
+        if (airplay != null) {
+            // The receiver runs in the background (see foxtv.sh airplay) and opens full screen by
+            // itself when an iPhone connects; its own settings screen is only a fallback.
+            if (airplayLive) rows.add(Sheet.Row.link("iPhone & iPad", "Läuft", () -> open(airplay)));
+            else rows.add(Sheet.Row.link("iPhone & iPad", "Bereit", () -> {
+                List<Sheet.Row> r = new ArrayList<>();
+                r.add(Sheet.Row.info("Am iPhone: Kontrollzentrum ›"));
+                r.add(Sheet.Row.info("Bildschirmsynchronisierung › FoxTV"));
+                r.add(new Sheet.Row("Empfänger-Einstellungen", () -> open(airplay)));
+                sheet.open("AirPlay", "Läuft im Hintergrund", r);
+                sheet.back(this::cast);
+            }));
+        } else {
+            rows.add(Sheet.Row.link("iPhone & iPad", "Einrichten", () -> {
+                List<Sheet.Row> r = new ArrayList<>();
+                r.add(Sheet.Row.info("Am PC einmal ausführen:"));
+                r.add(Sheet.Row.info("./foxtv.sh airplay"));
+                sheet.open("AirPlay", "Empfänger für iPhone & iPad", r);
+                sheet.back(this::cast);
+            }));
+        }
+        final Intent mirror = mirrorIntent(pm);
+        rows.add(new Sheet.Row("Android", () -> {
+            if (mirror != null) open(mirror);
+            else Toast.makeText(this, L.s("HOME gedrückt halten › Spiegeln"), Toast.LENGTH_LONG).show();
+        }));
+        rows.add(Sheet.Row.info("YouTube & Netflix: Cast-Symbol in der App"));
+        sheet.open("Streamen", "Im selben WLAN", rows);
+    }
+
+    // ---------------------------------------------------------------- AirPlay "now playing"
+
+    /**
+     * The receiver shrinks to picture-in-picture while an iPhone streams and the user leaves it.
+     * Guard checks every few seconds, while the home screen shows, whether such a window of the
+     * receiver is on screen; the pill appears and goes with it.
+     */
+    private final Runnable watchAirPlay = new Runnable() {
+        @Override
+        public void run() {
+            View decor = getWindow().getDecorView();
+            decor.removeCallbacks(this);
+            if (!inFront) return;
+            setAirPlayLive(Guard.pipOf(AIRPLAY));
+            decor.postDelayed(this, 3000);
+        }
+    };
+
+    private void setAirPlayLive(boolean live) {
+        if (live == airplayLive) return;
+        airplayLive = live;
+        if (live) {
+            nowPlaying.setVisibility(View.VISIBLE);
+            nowPlaying.setAlpha(0);
+            nowPlaying.animate().alpha(1).setDuration(300).start();
+            if (!sheet.isOpen()) {
+                nowPlaying.requestFocus();      // one OK and the picture is big again
+                glide(scroll, "scrollY", 0);
+            }
+        } else {
+            boolean had = nowPlaying.isFocused();
+            nowPlaying.setVisibility(View.GONE);
+            if (had) focusFirst();
+        }
+    }
+
+    private TextView buildNowPlaying() {
+        final TextView v = Ui.style(new TextView(this), Ui.medium, 15, Color.WHITE);
+        v.setText(L.s("AirPlay läuft  ·  Vollbild"));
+        v.setGravity(Gravity.CENTER_VERTICAL);
+        v.setPadding(px(16), 0, px(18), 0);
+        v.setFocusable(true);
+        v.setClickable(true);
+        v.setVisibility(View.GONE);
+        final android.graphics.drawable.Drawable icon = getDrawable(R.drawable.ic_cast).mutate();
+        icon.setBounds(0, 0, px(20), px(20));
+        v.setCompoundDrawables(icon, null, null, null);
+        v.setCompoundDrawablePadding(px(10));
+        final android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+        bg.setCornerRadius(dp(20));
+        v.setBackground(bg);
+        final Runnable paint = () -> {
+            boolean f = v.isFocused();
+            bg.setColor(f ? 0xFFF5F5F7 : 0x29FFFFFF);
+            v.setTextColor(f ? 0xFF0A0A0C : Color.WHITE);
+            icon.setTint(f ? 0xFF0A0A0C : Color.WHITE);
+            v.animate().scaleX(f ? 1.05f : 1f).scaleY(f ? 1.05f : 1f).setDuration(200).start();
+        };
+        paint.run();
+        v.setOnFocusChangeListener((x, f) -> {
+            paint.run();
+            if (f) {
+                current = null;
+                ambient.show(null, 0);
+                setShelf("AirPlay", "Übertragung vom iPhone");
+            }
+        });
+        v.setOnClickListener(x -> {
+            Intent ap = getPackageManager().getLaunchIntentForPackage(AIRPLAY);
+            if (ap != null) open(ap.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
+        });
+        return v;
+    }
+
+    private long airplayChecked;
+    private static int airplayKicks;
+
+    /**
+     * Keeps the AirPlay receiver reachable. Fire OS does not always let it start at boot or keep
+     * it running; when nothing answers on its port (7000, on this device only), it is started
+     * once under Guard's black cover and FoxTV comes straight back. At most once a minute.
+     */
+    private void checkAirPlay() {
+        long now = System.currentTimeMillis();
+        if (now - airplayChecked < 60_000 || airplayKicks >= 3) return;
+        airplayChecked = now;
+        final Intent ap = getPackageManager().getLaunchIntentForPackage(AIRPLAY);
+        if (ap == null) return;
+        Net.async(() -> {
+            try (java.net.Socket sock = new java.net.Socket()) {
+                sock.connect(new java.net.InetSocketAddress("127.0.0.1", 7000), 400);
+                return Boolean.TRUE;
+            } catch (java.io.IOException e) {
+                return Boolean.FALSE;
+            }
+        }, up -> {
+            if (!Boolean.FALSE.equals(up) || !inFront) return;
+            if (Guard.ready() && !sheet.isOpen()) {
+                // At most three tries per start of the TV, five minutes apart: if the receiver
+                // does not come up, FoxTV stops trying instead of flashing black every minute.
+                airplayKicks++;
+                airplayChecked = System.currentTimeMillis() + 4 * 60_000;
+                Guard.kick(this, ap);
+            } else {
+                // Guard binds a few seconds after boot: try again shortly.
+                airplayChecked = 0;
+                getWindow().getDecorView().postDelayed(() -> {
+                    if (inFront) checkAirPlay();
+                }, 3000);
+            }
+        });
+    }
+
+    /** Fire TV's own Miracast receiver ("Display Mirroring"), if this build lets apps open it. */
+    private Intent mirrorIntent(PackageManager pm) {
+        Intent i = pm.getLaunchIntentForPackage(MIRROR);
+        if (i == null) i = pm.getLeanbackLaunchIntentForPackage(MIRROR);
+        if (i != null) return i;
+        try {
+            android.content.pm.PackageInfo info = pm.getPackageInfo(MIRROR, PackageManager.GET_ACTIVITIES);
+            if (info.activities == null) return null;
+            for (android.content.pm.ActivityInfo ai : info.activities) {
+                if (ai.exported && ai.enabled && ai.permission == null) {
+                    return new Intent().setClassName(MIRROR, ai.name);
+                }
+            }
+        } catch (PackageManager.NameNotFoundException ignored) {
+        }
+        return null;
+    }
+
+    // ---------------------------------------------------------------- Philips Hue
+
+    private void light() {
+        if (!Hue.paired(this)) {
+            hueSetup();
+            return;
+        }
+        final String room = apps.prefs.getString("hue.room", "");
+        if (room.isEmpty()) {
+            hueRooms();
+            return;
+        }
+        final String roomName = apps.prefs.getString("hue.roomName", "");
+        sheet.open("Licht", roomName, new ArrayList<Sheet.Row>());
+        Hue.scenes(this, room, scenes -> {
+            if (!sheet.isOpen()) return;
+            List<Sheet.Row> rows = new ArrayList<>();
+            if (scenes == null) {
+                rows.add(Sheet.Row.info("Bridge antwortet nicht"));
+                rows.add(new Sheet.Row("Erneut versuchen", this::light));
+            } else {
+                rows.add(Sheet.Row.link("Szenen", String.valueOf(scenes.size()), () -> hueScenes(roomName, scenes)));
+            }
+            rows.add(new Sheet.Row("Licht an", () -> Hue.lights(this, true)));
+            rows.add(new Sheet.Row("Licht aus", () -> Hue.lights(this, false)));
+            rows.add(new Sheet.Row("Automatik", () -> Hue.AUTO_NAMES[clamp(apps.prefs.getInt("hue.auto", 0), 3)],
+                    d -> apps.prefs.edit().putInt("hue.auto", clamp(apps.prefs.getInt("hue.auto", 0) + d, 3)).apply()));
+            rows.add(Sheet.Row.link("Beim Schauen", sceneName("hue.watch", "Aus"), () -> hueChoose("hue.watch", scenes, true)));
+            rows.add(Sheet.Row.link("Startseite", sceneName("hue.home", "Wie vorher"), () -> hueChoose("hue.home", scenes, false)));
+            rows.add(Sheet.Row.link("Raum", roomName, this::hueRooms));
+            rows.add(new Sheet.Row("Trennen", () -> {
+                Hue.unpair(this);
+                Toast.makeText(this, L.s("Hue getrennt"), Toast.LENGTH_SHORT).show();
+            }));
+            sheet.open("Licht", roomName, rows);
+        });
+    }
+
+    private void hueScenes(String roomName, List<Hue.Item> scenes) {
+        List<Sheet.Row> rows = new ArrayList<>();
+        for (final Hue.Item sc : scenes) rows.add(new Sheet.Row(sc.name, () -> Hue.recall(this, sc.id)));
+        if (scenes.isEmpty()) rows.add(Sheet.Row.info("Keine Szenen in diesem Raum"));
+        sheet.open("Szenen", roomName, rows);
+        sheet.back(this::light);
+    }
+
+    private String sceneName(String key, String fallback) {
+        String id = apps.prefs.getString(key, key.equals("hue.home") ? Hue.RESTORE : "off");
+        if (key.equals("hue.home") && (id.isEmpty() || id.equals(Hue.RESTORE))) return "Wie vorher";
+        if (id.equals(Hue.KEEP)) return "Unverändert";
+        if (id.equals(Hue.SYNC)) return "Kachelfarbe";
+        if (id.equals("off")) return "Aus";
+        if (id.equals("on")) return "An";
+        return apps.prefs.getString(key + "Name", "Szene");
+    }
+
+    private void hueChoose(final String key, List<Hue.Item> scenes, boolean watch) {
+        List<Sheet.Row> rows = new ArrayList<>();
+        if (watch) {
+            rows.add(new Sheet.Row("Licht aus", () -> {
+                apps.prefs.edit().putString(key, "off").apply();
+                light();
+            }));
+        } else {
+            rows.add(new Sheet.Row("Wie vorher", () -> {
+                apps.prefs.edit().putString(key, Hue.RESTORE).apply();
+                light();
+            }));
+            rows.add(new Sheet.Row("Kachelfarbe", () -> {
+                apps.prefs.edit().putString(key, Hue.SYNC).apply();
+                light();
+                if (current != null) Hue.follow(this, current.app.color);
+            }));
+            rows.add(new Sheet.Row("Unverändert", () -> {
+                apps.prefs.edit().putString(key, Hue.KEEP).apply();
+                light();
+            }));
+        }
+        rows.add(new Sheet.Row("Licht an", () -> {
+            apps.prefs.edit().putString(key, "on").apply();
+            light();
+        }));
+        if (scenes != null) {
+            for (final Hue.Item sc : scenes) {
+                rows.add(new Sheet.Row(sc.name, () -> {
+                    apps.prefs.edit().putString(key, sc.id).putString(key + "Name", sc.name).apply();
+                    light();
+                }));
+            }
+        }
+        sheet.open(watch ? "Beim Schauen" : "Startseite", watch ? "Wenn eine App startet" : "Zurück mit HOME", rows);
+        sheet.back(this::light);
+    }
+
+    private void hueRooms() {
+        sheet.open("Raum", null, new ArrayList<Sheet.Row>());
+        Hue.rooms(this, rooms -> {
+            if (!sheet.isOpen()) return;
+            List<Sheet.Row> rows = new ArrayList<>();
+            if (rooms == null || rooms.isEmpty()) {
+                rows.add(Sheet.Row.info("Keine Räume gefunden"));
+            } else {
+                for (final Hue.Item r : rooms) {
+                    rows.add(new Sheet.Row(r.name, () -> {
+                        apps.prefs.edit().putString("hue.room", r.id).putString("hue.roomName", r.name)
+                                .putString("hue.light", r.extra).apply();
+                        light();
+                    }));
+                }
+            }
+            sheet.open("Raum", "Raum oder Zone", rows);
+        sheet.back(this::light);
+        });
+    }
+
+    private void hueSetup() {
+        sheet.open("Philips Hue", "Suche Bridge …", new ArrayList<Sheet.Row>());
+        Hue.discover(this, ips -> {
+            if (!sheet.isOpen()) return;
+            List<Sheet.Row> rows = new ArrayList<>();
+            for (final String ip : ips) rows.add(Sheet.Row.link("Hue Bridge", ip, () -> huePair(ip)));
+                        rows.add(new Sheet.Row("IP-Adresse eingeben …", () -> sheet.input("Hue Bridge", "IP-Adresse", "", ip -> huePair(ip))));
+            sheet.open("Philips Hue", ips.isEmpty() ? "Keine Bridge gefunden" : null, rows);
+        });
+    }
+
+    private void huePair(final String ip) {
+        List<Sheet.Row> rows = new ArrayList<>();
+        rows.add(Sheet.Row.info("Knopf auf der Bridge drücken, dann:"));
+        rows.add(new Sheet.Row("Verbinden", () -> Hue.pair(this, ip, err -> {
+            if (err == null) {
+                Toast.makeText(this, L.s("Mit Hue verbunden"), Toast.LENGTH_SHORT).show();
+                hueRooms();
+            } else if (err.equals("link")) {
+                Toast.makeText(this, L.s("Knopf noch nicht gedrückt"), Toast.LENGTH_SHORT).show();
+                huePair(ip);
+            } else {
+                Toast.makeText(this, L.s(err), Toast.LENGTH_LONG).show();
+                huePair(ip);
+            }
+        })));
+        sheet.open("Koppeln", ip, rows);
+    }
+
+    // ---------------------------------------------------------------- weather, remote help
+
+    private void weatherMenu() {
+        List<Sheet.Row> rows = new ArrayList<>();
+        rows.add(new Sheet.Row("Ort suchen …", () -> sheet.input("Wetter", "Stadt", "", name -> {
+            sheet.open("Wetter", "Suche …", new ArrayList<Sheet.Row>());
+            Weather.search(name, places -> {
+                List<Sheet.Row> r = new ArrayList<>();
+                if (places == null || places.isEmpty()) r.add(Sheet.Row.info("Nichts gefunden"));
+                else for (final Hue.Item pl : places) r.add(new Sheet.Row(pl.name, () -> {
+                    Weather.setPlace(this, pl);
+                    weather.refresh(true);
+                }));
+                sheet.open("Wetter", "Ort wählen", r);
+        sheet.back(this::weatherMenu);
+            });
+        })));
+        if (apps.prefs.contains("w.lat")) rows.add(new Sheet.Row("Ausblenden", () -> {
+            Weather.clear(this);
+            weather.refresh(true);
+        }));
+        sheet.open("Wetter", apps.prefs.getString("w.name", "Kein Ort") + "  ·  Open-Meteo", rows);
+        sheet.back(this::options);
+    }
+
+    private void remoteHelp() {
+        List<Sheet.Row> rows = new ArrayList<>();
+        rows.add(Sheet.Row.info("1.  App öffnen"));
+        rows.add(Sheet.Row.info("2.  Taste 1 oder 2 gedrückt halten"));
+        rows.add(Sheet.Row.info("Nur Apps aus dem Amazon Appstore"));
+        rows.add(Sheet.Row.info("Verlegt? „Alexa, finde meine Fernbedienung“"));
+        rows.add(new Sheet.Row("Fire TV-Einstellungen", this::fireSettings));
+        sheet.open("Pro-Tasten", "Apps auf 1 & 2 legen", rows);
+        sheet.back(this::options);
+    }
+
+    /**
+     * Fire OS answers the generic settings action with a stub that reopens Amazon's home, which
+     * Guard then replaces with FoxTV (found by dumbtv). The TV settings entry point opens the
+     * real settings screen.
+     */
+    private void fireSettings() {
+        Intent tv = new Intent(Intent.ACTION_MAIN).addCategory("android.intent.category.LEANBACK_SETTINGS");
+        open(tv.resolveActivity(getPackageManager()) != null ? tv : new Intent(Settings.ACTION_SETTINGS));
+    }
+
+    private void open(Intent i) {
+        try {
+            startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (ActivityNotFoundException | SecurityException e) {
+            Toast.makeText(this, L.s("Nicht verfügbar"), Toast.LENGTH_SHORT).show();
+        }
+    }
+}

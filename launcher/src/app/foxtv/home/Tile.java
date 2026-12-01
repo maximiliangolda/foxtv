@@ -1,0 +1,272 @@
+package app.foxtv.home;
+
+import android.animation.ValueAnimator;
+import android.graphics.Bitmap;
+import android.graphics.BitmapShader;
+import android.graphics.BlurMaskFilter;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.LinearGradient;
+import android.graphics.Matrix;
+import android.graphics.Outline;
+import android.graphics.Paint;
+import android.graphics.RadialGradient;
+import android.graphics.Rect;
+import android.graphics.RectF;
+import android.graphics.Shader;
+import android.text.TextPaint;
+import android.text.TextUtils;
+import android.view.View;
+import android.view.ViewOutlineProvider;
+import android.view.animation.DecelerateInterpolator;
+import android.view.animation.OvershootInterpolator;
+
+/**
+ * One app card, drawn in a single onDraw, styled after Apple TV: every card has the same shape,
+ * no frame and no label. Focus lifts the card towards the viewer: it grows, casts a shadow, glows
+ * softly in the app's colour, swings in from the side it was reached from, a light sheen sweeps
+ * across it once, and its name appears underneath.
+ */
+final class Tile extends View {
+    final App app;
+    /** Which section the card sits in, so focus can come back to the same one. */
+    final int section;
+    private final Home home;
+    private final float radius, scaleUp;
+    private float focus, sheen = -1;
+    private boolean moving;
+    private ValueAnimator focusAnim, sheenAnim;
+
+    private final Paint art = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG);
+    private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG);
+    private final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final TextPaint label = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF rect = new RectF(), tmp = new RectF();
+    private final Matrix matrix = new Matrix();
+    private LinearGradient sheenShader;
+    private Shader cardShader;
+    private Bitmap shaded;
+
+    Tile(Home h, App app, int section, boolean big) {
+        super(h);
+        home = h;
+        this.app = app;
+        this.section = section;
+        radius = h.dp(big ? 14 : 11);
+        scaleUp = big ? 0.12f : 0.14f;
+        setFocusable(true);
+        setClickable(true);
+        setLongClickable(true);
+        setOnClickListener(v -> home.launch(this));
+        setOnLongClickListener(v -> {
+            home.menu(this);
+            return true;
+        });
+        setOutlineProvider(new ViewOutlineProvider() {
+            @Override
+            public void getOutline(View v, Outline o) {
+                o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), radius);
+            }
+        });
+        setCameraDistance(h.dp(900));
+        line.setStyle(Paint.Style.STROKE);
+        label.setTypeface(Ui.medium);
+        label.setColor(Color.WHITE);
+        label.setTextSize(h.dp(big ? 14 : 13));
+        label.setTextAlign(Paint.Align.CENTER);
+        setContentDescription(app.label);
+    }
+
+    void setMoving(boolean m) {
+        moving = m;
+        invalidate();
+    }
+
+    @Override
+    protected void onFocusChanged(boolean gained, int direction, Rect previous) {
+        super.onFocusChanged(gained, direction, previous);
+        if (focusAnim != null) focusAnim.cancel();
+        focusAnim = ValueAnimator.ofFloat(focus, gained ? 1f : 0f);
+        // A slight spring when lifting, a calm ease when setting down.
+        focusAnim.setDuration(gained ? 300 : 200);
+        focusAnim.setInterpolator(gained ? new OvershootInterpolator(1.1f) : new DecelerateInterpolator(2f));
+        focusAnim.addUpdateListener(an -> setFocusAmount((Float) an.getAnimatedValue()));
+        focusAnim.start();
+        if (gained) {
+            // Swing in from the side the focus came from, like a card on a hinge.
+            float swing = direction == FOCUS_RIGHT ? -9 : direction == FOCUS_LEFT ? 9 : 0;
+            float tilt = direction == FOCUS_DOWN ? 7 : direction == FOCUS_UP ? -7 : 0;
+            setRotationY(swing);
+            setRotationX(tilt);
+            animate().rotationY(0).rotationX(0).setDuration(420).setInterpolator(new DecelerateInterpolator(1.6f)).start();
+
+            if (sheenAnim != null) sheenAnim.cancel();
+            sheenAnim = ValueAnimator.ofFloat(-0.6f, 1.6f);
+            sheenAnim.setDuration(950);
+            sheenAnim.setStartDelay(140);
+            sheenAnim.setInterpolator(new DecelerateInterpolator(1.4f));
+            sheenAnim.addUpdateListener(an -> {
+                sheen = (Float) an.getAnimatedValue();
+                invalidate();
+            });
+            sheenAnim.start();
+            home.focused(this);
+        }
+    }
+
+    private void setFocusAmount(float f) {
+        focus = f;
+        setScaleX(1 + scaleUp * f);
+        setScaleY(1 + scaleUp * f);
+        setTranslationZ(home.dp(8) * f);                   // a gentle lift; the light does the rest
+        invalidate();
+    }
+
+    /** A short bump when there is nowhere further to go. */
+    void nudge(int dx, int dy) {
+        float d = home.dp(8);
+        animate().cancel();
+        setRotationX(0);
+        setRotationY(0);
+        animate().translationX(dx * d).translationY(dy * d).rotationY(dx * 4).setDuration(80)
+                .withEndAction(() -> animate().translationX(0).translationY(0).rotationY(0).setDuration(200)
+                        .setInterpolator(new DecelerateInterpolator()).start())
+                .start();
+    }
+
+    @Override
+    protected void onSizeChanged(int w, int h, int ow, int oh) {
+        rect.set(0, 0, w, h);
+        sheenShader = new LinearGradient(0, 0, w * 0.45f, h,
+                new int[] {0x00FFFFFF, 0x33FFFFFF, 0x00FFFFFF}, new float[] {0f, 0.5f, 1f},
+                Shader.TileMode.CLAMP);
+        cardShader = null;
+        shaded = null;
+    }
+
+    @Override
+    protected void onDraw(Canvas c) {
+        int w = getWidth(), h = getHeight();
+        if (w == 0) return;
+        int glow = app.color != 0 ? app.color : home.accent();
+
+        // Soft light under the card in the app's colour: a real gaussian blur, painted once and
+        // reused, so it fades out without steps. Parents do not clip, so it spills out.
+        if (focus > 0.01f) {
+            Bitmap halo = halo(w, h, glow);
+            float r = home.dp(HALO);
+            tmp.set(-r, -r + home.dp(6), w + r, h + r + home.dp(6));
+            haloPaint.setAlpha(Math.round(255 * Math.min(1, focus)));
+            c.drawBitmap(halo, null, tmp, haloPaint);
+        }
+
+        if (app.art != null && app.banner) drawBanner(c, w, h);
+        else drawIconCard(c, w, h);
+
+        // Glass: a light sweep after focusing, and a faint top highlight while focused.
+        if (focus > 0.01f) {
+            if (sheen > -0.6f && sheen < 1.6f) {
+                matrix.setTranslate(sheen * w * 1.4f - w * 0.45f, 0);
+                sheenShader.setLocalMatrix(matrix);
+                fill.setShader(sheenShader);
+                fill.setAlpha((int) (255 * Math.min(1, focus)));
+                c.drawRoundRect(rect, radius, radius, fill);
+                fill.setShader(null);
+                fill.setAlpha(255);
+            }
+            line.setStrokeWidth(home.dp(1));
+            line.setColor(withAlpha(Color.WHITE, (int) (40 * focus)));
+            tmp.set(rect);
+            tmp.inset(home.dp(0.5f), home.dp(0.5f));
+            c.drawRoundRect(tmp, radius, radius, line);
+
+            // The name under the card, as on Apple TV.
+            label.setAlpha((int) (255 * Math.max(0, Math.min(1, focus * 1.4f))));
+            CharSequence name = TextUtils.ellipsize(app.label, label, w * 1.3f, TextUtils.TruncateAt.END);
+            c.drawText(name, 0, name.length(), w / 2f, h + home.dp(20) - (1 - focus) * home.dp(5), label);
+        }
+
+        if (moving) {
+            line.setStrokeWidth(home.dp(2.5f));
+            line.setColor(home.accent());
+            tmp.set(rect);
+            tmp.inset(-home.dp(5), -home.dp(5));
+            c.drawRoundRect(tmp, radius + home.dp(5), radius + home.dp(5), line);
+        }
+    }
+
+    private static final float HALO = 26;                 // how far the light reaches, dp
+    private final Paint haloPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
+    private Bitmap haloBmp;
+    private int haloColor, haloW, haloH;
+
+    /** The blurred light, at a quarter of the size: a blur that wide loses nothing by it. */
+    private Bitmap halo(int w, int h, int color) {
+        if (haloBmp != null && haloColor == color && haloW == w && haloH == h) return haloBmp;
+        float r = home.dp(HALO), q = 0.25f;
+        Bitmap b = Bitmap.createBitmap(Math.max(1, Math.round((w + 2 * r) * q)),
+                Math.max(1, Math.round((h + 2 * r) * q)), Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        c.scale(q, q);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setColor(withAlpha(color, 120));
+        p.setMaskFilter(new BlurMaskFilter(r * 0.6f, BlurMaskFilter.Blur.NORMAL));
+        c.drawRoundRect(new RectF(r, r, r + w, r + h), radius, radius, p);
+        haloBmp = b;
+        haloColor = color;
+        haloW = w;
+        haloH = h;
+        return b;
+    }
+
+    private void drawBanner(Canvas c, int w, int h) {
+        Bitmap b = app.art;
+        art.setAlpha(255);
+        if (shaded != b) {
+            BitmapShader s = new BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+            float scale = Math.max(w / (float) b.getWidth(), h / (float) b.getHeight());
+            Matrix m = new Matrix();
+            m.setScale(scale, scale);
+            m.postTranslate((w - b.getWidth() * scale) / 2f, (h - b.getHeight() * scale) / 2f);
+            s.setLocalMatrix(m);
+            art.setShader(s);
+            shaded = b;
+        }
+        c.drawRoundRect(rect, radius, radius, art);
+    }
+
+    /** Apps without a TV banner: their icon, large, on a soft light in the icon's own colour. */
+    private void drawIconCard(Canvas c, int w, int h) {
+        if (cardShader == null) {
+            int base = app.color != 0 ? app.color : 0xFF5A5A62;
+            cardShader = new RadialGradient(w / 2f, h * 0.35f, w * 0.75f,
+                    new int[] {mix(base, 0xFF1C1C1F, 0.45f), mix(base, 0xFF101012, 0.82f)},
+                    null, Shader.TileMode.CLAMP);
+        }
+        fill.setColor(Color.BLACK);        // resets the alpha the glow left behind
+        fill.setShader(cardShader);
+        c.drawRoundRect(rect, radius, radius, fill);
+        fill.setShader(null);
+        line.setStrokeWidth(home.dp(1));
+        line.setColor(0x14FFFFFF);
+        tmp.set(rect);
+        tmp.inset(home.dp(0.5f), home.dp(0.5f));
+        c.drawRoundRect(tmp, radius, radius, line);
+        if (app.art != null) {
+            float size = h * 0.58f;
+            tmp.set(w / 2f - size / 2, h / 2f - size / 2, w / 2f + size / 2, h / 2f + size / 2);
+            c.drawBitmap(app.art, null, tmp, art);
+        }
+    }
+
+    static int withAlpha(int color, int alpha) {
+        return (Math.max(0, Math.min(255, alpha)) << 24) | (color & 0xFFFFFF);
+    }
+
+    static int mix(int a, int b, float t) {
+        int r = (int) (Color.red(a) + (Color.red(b) - Color.red(a)) * t);
+        int g = (int) (Color.green(a) + (Color.green(b) - Color.green(a)) * t);
+        int bl = (int) (Color.blue(a) + (Color.blue(b) - Color.blue(a)) * t);
+        return Color.rgb(r, g, bl);
+    }
+}

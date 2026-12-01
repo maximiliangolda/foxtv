@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- foxtv.sh finds the HOME service by package, not by this label. -->
+    <string name="app_name">FoxTV</string>
+    <string name="guard_label">FoxTV Home-Taste</string>
+    <string name="guard_description">Bemerkt, wann Amazons Startseite erscheint, und zeigt stattdessen FoxTV. Erkennt außerdem beim AirPlay-Empfänger Bild-im-Bild und das Ende einer Übertragung, nur am Fensteraufbau. Liest keine Texte oder Bildschirminhalte und sendet nichts.</string>
+    <string name="dream_label">FoxTV Uhr (OLED)</string>
+</resources>
