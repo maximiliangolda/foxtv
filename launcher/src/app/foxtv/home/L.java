@@ -126,7 +126,7 @@ final class L {
             "Verbinden", "Connect", "Koppeln", "Pair", "Mit Hue verbunden", "Connected to Hue",
             "Knopf noch nicht gedrückt", "Button not pressed yet", "Hue getrennt", "Hue disconnected",
             "Bridge nicht erreichbar", "Bridge unreachable", "Fehler", "Error",
-            "Zeitraum", "When", "Immer", "Always", "Abends", "Evenings",
+            "Zeitraum", "When", "Immer", "Always", "Ab Sonnenuntergang", "From sunset", "Ab 18 Uhr", "From 6 pm",
             "Licht folgt Bild", "Light follows picture", "Entertainment-Bereich", "Entertainment area",
             "Einmal neu koppeln, dann geht es", "Pair once more to use it", "Neu koppeln", "Pair again",
             "In der Hue-App anlegen:", "Create one in the Hue app:",

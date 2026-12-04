@@ -52,8 +52,8 @@ Launcher, Uhr-Bildschirmschoner), mit eigenem Design für OLED-Fernseher.
 
 - **Philips Hue „Kino-Licht“** (Glühbirne oben): Bridge wird automatisch gefunden, per Knopf gekoppelt;
   Raum/Zone wählen, Szenen schalten, Licht an/aus. **Kino-Automatik:** beim Start einer App (nur
-  Favoriten oder alle; AirPlay zählt immer; immer oder nur abends zwischen Sonnenunter- und -aufgang am
-  Wetter-Ort) eine Szene oder Licht aus, zurück auf FoxTV „Wie vorher“,
+  Favoriten oder alle; AirPlay zählt immer; immer oder ab Sonnenuntergang bis -aufgang, berechnet für
+  den Wetter-Ort, ohne Ort ab 18 Uhr) eine Szene oder Licht aus, zurück auf FoxTV „Wie vorher“,
   „Kachelfarbe“ oder eine andere Szene. Ein dunkler Raum bleibt dunkel, und ausgeschaltetes Licht
   schaltet FoxTV nie von selbst ein. Das Zertifikat der Bridge wird beim Koppeln gemerkt und danach geprüft.
   **Licht folgt Bild** (unter „Beim Schauen“): die Lampen eines Entertainment-Bereichs aus der Hue-App

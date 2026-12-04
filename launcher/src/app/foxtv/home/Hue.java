@@ -35,8 +35,11 @@ final class Hue {
     }
 
     static final String[] AUTO_NAMES = {"Aus", "Bei Favoriten", "Bei allen Apps"};
-    /** When the automation works: always, or only between sunset and sunrise. */
-    static final String[] WHEN_NAMES = {"Immer", "Abends"};
+    /** When the automation works: always, or from sunset (at the weather place) to sunrise. */
+    static String whenName(SharedPreferences p) {
+        if (p.getInt("hue.when", 0) == 0) return "Immer";
+        return p.contains("w.lat") ? "Ab Sonnenuntergang" : "Ab 18 Uhr";
+    }
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     /** 0 unknown, 1 home screen in front, 2 an app in front. */
     private static volatile int state;

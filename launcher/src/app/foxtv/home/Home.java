@@ -1210,7 +1210,7 @@ public final class Home extends Activity {
         rows.add(new Sheet.Row("Licht aus", () -> Hue.lights(this, false)));
         rows.add(new Sheet.Row("Automatik", () -> Hue.AUTO_NAMES[clamp(apps.prefs.getInt("hue.auto", 0), 3)],
                 d -> apps.prefs.edit().putInt("hue.auto", clamp(apps.prefs.getInt("hue.auto", 0) + d, 3)).apply()));
-        rows.add(new Sheet.Row("Zeitraum", () -> Hue.WHEN_NAMES[clamp(apps.prefs.getInt("hue.when", 0), 2)],
+        rows.add(new Sheet.Row("Zeitraum", () -> Hue.whenName(apps.prefs),
                 d -> apps.prefs.edit().putInt("hue.when", clamp(apps.prefs.getInt("hue.when", 0) + d, 2)).apply()));
         rows.add(Sheet.Row.link("Beim Schauen", sceneName("hue.watch", "Aus"), () -> hueChoose("hue.watch", knownScenes(scenes), true)));
         rows.add(Sheet.Row.link("Startseite", sceneName("hue.home", "Wie vorher"), () -> hueChoose("hue.home", knownScenes(scenes), false)));
