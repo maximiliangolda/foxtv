@@ -17,27 +17,42 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * The background, in the colours of the focused app. Pure black underneath, so an OLED panel
- * switches those pixels off. The looks (Home.BG_NAMES):
- *  - AMBIENT: the app's artwork, blurred to colour fields, with a soft light;
- *  - MESH: several soft colour fields that flow into each other;
- *  - SPOT: one soft cone of light from above, dark edges, like a cinema;
- *  - AURORA: slanting bands of light, like the northern lights;
- *  - NEBEL: a dark, not black, base with colour fog, for TVs without OLED;
+ * The background. Pure black underneath, so an OLED panel switches those pixels off. The looks
+ * (Home.BG_NAMES):
+ *  - AMBIENT: like Google TV, two or three muted colours of the focused app's artwork, lit from
+ *    the top corners, calm behind the title;
+ *  - GLOW: one luminous light from the top right in the app's colour; towards the dark its hue
+ *    turns (gold to amber and ruby, never brown), as painters keep shadows rich;
+ *  - SKY: the sky at the weather place, by time of day (dawn, day, dusk, night with a few stars)
+ *    and weather (rain, fog, snow), never bright, black below;
+ *  - DIM: nearly black, with a breath of light from above in the app's colour;
  *  - BLACK: nothing at all.
- * A fine film grain lies over every look, so the gradients never look smooth and synthetic and
- * show no banding; it multiplies, so pure black stays pure black.
+ * A fine film grain lies over every look, so gradients never look smooth and synthetic and show
+ * no banding; it multiplies, so pure black stays pure black.
  *
  * Performance: each look is painted once, off the main thread, into a bitmap at a third of the
  * screen size (soft gradients lose nothing), and the screen then only shows that bitmap,
- * cross-fading between two while the focus changes. The grain is one small repeating tile.
+ * cross-fading between two when it changes. The grain is one small repeating tile.
  */
 final class Ambient extends View {
-    static final int AMBIENT = 0, MESH = 1, SPOT = 2, AURORA = 3, NEBEL = 4, BLACK = 5;
+    static final int AMBIENT = 0, GLOW = 1, SKY = 2, DIM = 3, BLACK = 4;
     private static final float SCALE = 1 / 3f;
     private static final ExecutorService PAINTER = Executors.newSingleThreadExecutor();
 
     private int mode = AMBIENT;
+    /** The sky's state: phase of the day (Hue.sunPhase) * 10 + weather (0 clear, 1 overcast, 2 fog, 3 rain, 4 snow). */
+    private int sky = -1;
+
+    /** Reads the time of day and the weather at the weather place; repaints the sky when it changed. */
+    void refreshSky() {
+        android.content.SharedPreferences p = getContext().getSharedPreferences("foxtv", Context.MODE_PRIVATE);
+        int code = p.getInt("w.code", 0), k = Weather.kind(code);
+        int weather = k == 3 || k == 5 ? 3 : k == 4 ? 4 : k == 2 ? 2 : code == 3 ? 1 : 0;
+        int next = Hue.sunPhase(p) * 10 + weather;
+        if (next == sky) return;
+        sky = next;
+        if (mode == SKY) render(true);
+    }
     private Bitmap art;
     private int color;
     private Bitmap frame, prevFrame;
@@ -57,8 +72,8 @@ final class Ambient extends View {
 
     /**
      * The finished background drifts very slowly, as if light moved in the room. Only the view's
-     * position changes (a property the graphics chip applies, nothing is drawn again), 10 times a
-     * second, and only while the home screen is in front and the background is not plain black.
+     * position and brightness change (properties the graphics chip applies, nothing is drawn
+     * again), 20 times a second, and only while the home screen is in front and the background is not plain black.
      */
     private boolean live, motion = true;
 
@@ -68,6 +83,7 @@ final class Ambient extends View {
         if (!on) {
             setTranslationX(0);
             setTranslationY(0);
+            setAlpha(1);
         }
         live(Home.inFront);
     }
@@ -76,18 +92,20 @@ final class Ambient extends View {
         @Override
         public void run() {
             if (!live) return;
-            // Two slow, unrelated waves (about 40 and 57 s): the light never repeats visibly.
+            // Slow, unrelated waves (about 30, 43 and 23 s): the light drifts and breathes and
+            // never repeats visibly.
             double s = (android.os.SystemClock.uptimeMillis() - born) / 1000.0;
-            setTranslationX((float) Math.sin(s * 2 * Math.PI / 40) * getWidth() * 0.02f);
-            setTranslationY((float) Math.cos(s * 2 * Math.PI / 57) * getHeight() * 0.015f);
-            postDelayed(this, 100);
+            setTranslationX((float) Math.sin(s * 2 * Math.PI / 30) * getWidth() * 0.05f);
+            setTranslationY((float) Math.cos(s * 2 * Math.PI / 43) * getHeight() * 0.035f);
+            setAlpha(0.88f + 0.12f * (float) (0.5 + 0.5 * Math.sin(s * 2 * Math.PI / 23)));
+            postDelayed(this, 50);
         }
     };
 
     void live(boolean on) {
         live = on && motion && mode != BLACK;
-        setScaleX(1.05f);                                    // a little larger, so no edge shows
-        setScaleY(1.05f);
+        setScaleX(1.12f);                                    // larger, so no edge shows while it drifts
+        setScaleY(1.12f);
         removeCallbacks(tick);
         if (live) post(tick);
     }
@@ -103,6 +121,7 @@ final class Ambient extends View {
         if (blur == art && c == color) return;
         art = blur;
         color = c;
+        if (mode == SKY && frame != null) return;          // the sky does not follow the app
         render(true);
     }
 
@@ -115,7 +134,8 @@ final class Ambient extends View {
     private void render(final boolean fade) {
         final int w = getWidth(), h = getHeight();
         if (w == 0 || h == 0) return;
-        final int gen = generation.incrementAndGet(), m = mode, col = color;
+        if (mode == SKY && sky < 0) refreshSky();
+        final int gen = generation.incrementAndGet(), m = mode, col = color, sk = sky;
         final Bitmap a = art;
         if (m == BLACK) {
             swap(null, false);
@@ -125,7 +145,7 @@ final class Ambient extends View {
             if (gen != generation.get()) return;          // a newer request is already queued
             final Bitmap f;
             try {
-                f = paint(w, h, m, a, col);
+                f = paint(w, h, m, a, col, sk);
             } catch (RuntimeException | OutOfMemoryError e) {
                 return;                                    // keep the current background
             }
@@ -224,63 +244,213 @@ final class Ambient extends View {
 
     // ---------------------------------------------------------------- painting (worker thread)
 
-    private static Bitmap paint(int w, int h, int mode, Bitmap art, int color) {
+    private static Bitmap paint(int w, int h, int mode, Bitmap art, int color, int sky) {
         Bitmap out = Bitmap.createBitmap(Math.max(1, Math.round(w * SCALE)), Math.max(1, Math.round(h * SCALE)),
                 Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(out);
         c.scale(SCALE, SCALE);
         Paint p = new Paint(Paint.DITHER_FLAG);
-        if (mode == NEBEL) {
-            p.setShader(new LinearGradient(0, 0, 0, h, 0xFF16171B, 0xFF0E0F11, Shader.TileMode.CLAMP));
-        } else {
-            p.setColor(Color.BLACK);
-        }
-        c.drawRect(0, 0, w, h, p);
-        p.setShader(null);
-        float[] hsv = new float[3];
-        Color.colorToHSV(color, hsv);
-        float hue = hsv[0];
-        boolean has = color != 0;
-
-        if (mode == AMBIENT) {
-            if (art != null) {
-                // Fills the screen width (and at least 80 % of the height), slightly oversized so
-                // the blur's soft edges stay off screen; the fade below takes the lower part to black.
-                float bw = art.getWidth(), bh = art.getHeight();
-                float s = Math.max(w * 1.08f / bw, h * 0.8f / bh);
-                float dw = bw * s, dh = bh * s;
-                Paint ap = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG);
-                ap.setAlpha(Math.round(255 * 0.55f));        // only colour fields: it may show more
-                c.drawBitmap(art, null, new RectF((w - dw) / 2f, -h * 0.04f, (w + dw) / 2f, -h * 0.04f + dh), ap);
-            }
-            glow(c, p, color, w, h);
-            fadeDown(c, p, w, h, 0.42f, 0.74f);
-            p.setShader(new LinearGradient(0, 0, w * 0.5f, 0, 0x80000000, 0, Shader.TileMode.CLAMP));
-            c.drawRect(0, 0, w, h * 0.8f, p);
-        } else if (mode == MESH && has) {
-            blob(c, p, w, h, 0.78f, 0.05f, 0.42f, 0.42f, hsv(hue, 0.75f, 0.55f));
-            blob(c, p, w, h, 0.18f, 0.00f, 0.35f, 0.30f, hsv(hue + 25, 0.70f, 0.36f));
-            blob(c, p, w, h, 0.50f, 0.38f, 0.40f, 0.22f, hsv(hue - 22, 0.80f, 0.18f));
-            blob(c, p, w, h, 0.95f, 0.55f, 0.22f, 0.30f, hsv(hue + 180, 0.45f, 0.10f));
-            fadeDown(c, p, w, h, 0.2f, 0.92f);
-        } else if (mode == SPOT && has) {
-            // An elliptical cone of light from above the top edge, a brighter core in it.
-            blob(c, p, w, h, 0.64f, -0.15f, 0.55f * 0.75f, 0.95f * 0.75f, hsv(hue, 0.70f, 0.62f));
-            blob(c, p, w, h, 0.64f, -0.15f, 0.55f * 0.4f, 0.95f * 0.4f, hsv(hue + 10, 0.35f, 0.25f));
-            p.setShader(new RadialGradient(w * 0.5f, h * 0.35f, w * 0.75f, new int[] {0, 0, 0x99000000},
-                    new float[] {0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
-            c.drawRect(0, 0, w, h, p);
-            fadeDown(c, p, w, h, 0.15f, 0.95f);
-        } else if (mode == AURORA && has) {
-            aurora(c, p, w, h, hue);
-            fadeDown(c, p, w, h, 0.08f, 0.88f);
-        } else if (mode == NEBEL && has) {
-            blob(c, p, w, h, 0.75f, 0.10f, 0.50f, 0.45f, hsv(hue, 0.55f, 0.30f));
-            blob(c, p, w, h, 0.20f, 0.25f, 0.40f, 0.40f, hsv(hue + 198, 0.35f, 0.10f));
+        c.drawColor(Color.BLACK);
+        if (mode == AMBIENT) ambient(c, p, w, h, art, color);
+        else if (mode == GLOW) glow(c, p, w, h, color);
+        else if (mode == SKY) sky(c, p, w, h, sky);
+        else if (mode == DIM) {
+            float[] hsv = new float[3];
+            Color.colorToHSV(color, hsv);
+            int tint = color == 0 ? 0xFFDFE8FF : hsv(hsv[0], Math.min(hsv[1], 0.55f), 1f);
+            blob(c, p, w, h, 0.5f, -0.25f, 0.9f * G, 0.55f * G, scale(tint, color == 0 ? 0.10f : 0.16f));
         }
         p.setShader(null);
         return out;
     }
+
+    /** Converts a bell curve exp(-2.2 d^2) of the drafts to blob()'s soft field. */
+    private static final float G = 0.674f;
+
+    // ---------------------------------------------------------------- Ambient, like Google TV
+
+    private static void ambient(Canvas c, Paint p, int w, int h, Bitmap art, int color) {
+        int[] pal = palette(art, color);
+        if (pal == null) return;
+        blob(c, p, w, h, 0.95f, -0.10f, 0.85f * G, 0.75f * G, scale(mute(pal[0], 0.6f, 0.55f), 0.62f));
+        blob(c, p, w, h, 0.05f, -0.05f, 0.55f * G, 0.55f * G, scale(mute(pal[1], 0.6f, 0.55f), 0.42f));
+        blob(c, p, w, h, 0.55f, 0.25f, 0.45f * G, 0.25f * G, scale(mute(pal[2], 0.7f, 0.6f), 0.16f));
+        // Calmer behind the title on the left, black below.
+        p.setShader(new LinearGradient(0, 0, w * 0.62f, 0, 0x73000000, 0, Shader.TileMode.CLAMP));
+        c.drawRect(0, 0, w, h, p);
+        fadeDown(c, p, w, h, 0.12f, 0.92f);
+    }
+
+    /**
+     * Two or three colours of the artwork: its two strongest hues (grey and near-black left out)
+     * and a vivid third. Without artwork, the app's colour and two neighbours.
+     */
+    private static int[] palette(Bitmap art, int color) {
+        if (art != null) {
+            int aw = art.getWidth(), ah = art.getHeight();
+            int[] px = new int[aw * ah];
+            art.getPixels(px, 0, aw, 0, 0, aw, ah);
+            float[] weight = new float[12], r = new float[12], g = new float[12], b = new float[12], hsv = new float[3];
+            for (int v : px) {
+                Color.colorToHSV(v, hsv);
+                if (hsv[1] < 0.18f || hsv[2] < 0.1f) continue;
+                int bin = (int) (hsv[0] / 30) % 12;
+                float k = hsv[1] * hsv[2];
+                weight[bin] += k;
+                r[bin] += k * Color.red(v);
+                g[bin] += k * Color.green(v);
+                b[bin] += k * Color.blue(v);
+            }
+            int first = -1, second = -1;
+            for (int i = 0; i < 12; i++) {
+                if (first < 0 || weight[i] > weight[first]) {
+                    second = first;
+                    first = i;
+                } else if (second < 0 || weight[i] > weight[second]) {
+                    second = i;
+                }
+            }
+            if (first >= 0 && weight[first] > 0) {
+                int one = Color.rgb(Math.round(r[first] / weight[first]), Math.round(g[first] / weight[first]), Math.round(b[first] / weight[first]));
+                int two = second >= 0 && weight[second] > weight[first] * 0.15f
+                        ? Color.rgb(Math.round(r[second] / weight[second]), Math.round(g[second] / weight[second]), Math.round(b[second] / weight[second]))
+                        : turn(one, -35);
+                return new int[] {one, two, turn(one, 20)};
+            }
+        }
+        if (color == 0) return null;
+        return new int[] {color, turn(color, -35), turn(color, 20)};
+    }
+
+    private static int turn(int color, float degrees) {
+        float[] hsv = new float[3];
+        Color.colorToHSV(color, hsv);
+        hsv[0] = ((hsv[0] + degrees) % 360 + 360) % 360;
+        return Color.HSVToColor(hsv);
+    }
+
+    /** Calm, never neon: saturation and brightness capped. */
+    private static int mute(int color, float s, float v) {
+        float[] hsv = new float[3];
+        Color.colorToHSV(color, hsv);
+        hsv[1] = Math.min(hsv[1], s);
+        hsv[2] = Math.min(hsv[2], v);
+        return Color.HSVToColor(hsv);
+    }
+
+    private static int scale(int color, float k) {
+        return Color.rgb(Math.round(Color.red(color) * k), Math.round(Color.green(color) * k), Math.round(Color.blue(color) * k));
+    }
+
+    // ---------------------------------------------------------------- Glow
+
+    private static void glow(Canvas c, Paint p, int w, int h, int color) {
+        if (color == 0) return;
+        float[] hsv = new float[3];
+        Color.colorToHSV(color, hsv);
+        float hue = hsv[0];
+        if (hue >= 45 && hue <= 75) hue -= 8;                        // yellow: warmer, never olive
+        int light = hsv(hue, 0.80f, 1f), mid = hsv(toward(hue, 18), 0.88f, 0.78f);
+        int deep = hsv(toward(hue, 42), 0.92f, 0.5f);
+        int acc = hsv(hue >= 20 && hue <= 80 ? hue - 30 : hue + 28, 0.78f, 0.95f);
+        // The main light: an ellipse from above the top right corner.
+        ellipse(c, p, w * 0.84f, -h * 0.08f, w * 0.78f, h * 0.78f * 0.95f,
+                new int[] {scale(light, 0.9f), scale(mid, 0.675f), scale(deep, 0.315f), Color.BLACK},
+                new float[] {0f, 0.30f, 0.62f, 1f}, false);
+        // A faint second light top left in a neighbouring hue, for depth.
+        ellipse(c, p, w * 0.08f, -h * 0.05f, w * 0.45f, h * 0.45f * 0.9f,
+                new int[] {scale(acc, 0.22f), scale(acc, 0.08f), Color.BLACK}, new float[] {0f, 0.5f, 1f}, true);
+        fadeDown(c, p, w, h, 0.35f, 0.9f);
+    }
+
+    /** Hue turned by up to 'deg' towards violet (285°): richer shadows than plain darkening. */
+    private static float toward(float h, float deg) {
+        float d = ((285 - h + 540) % 360) - 180;
+        return h + Math.signum(d) * Math.min(Math.abs(d), deg);
+    }
+
+    /** An elliptical gradient; add = light added to what is there, else painted over it. */
+    private static void ellipse(Canvas c, Paint p, float cx, float cy, float rx, float ry, int[] colors, float[] at, boolean add) {
+        int save = c.save();
+        c.scale(1, ry / rx, cx, cy);
+        p.setShader(new RadialGradient(cx, cy, rx, colors, at, Shader.TileMode.CLAMP));
+        if (add) p.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.ADD));
+        c.drawRect(cx - rx, cy - rx, cx + rx, cy + rx, p);
+        p.setXfermode(null);
+        p.setShader(null);
+        c.restoreToCount(save);
+    }
+
+    // ---------------------------------------------------------------- Himmel
+
+    private static final float[] STOPS5 = {0f, 0.22f, 0.40f, 0.62f, 0.85f};
+
+    /** The sky for a state of Hue.sunPhase * 10 + weather (see refreshSky). */
+    private static void sky(Canvas c, Paint p, int w, int h, int state) {
+        int phase = Math.max(0, state) / 10, weather = Math.max(0, state) % 10;
+        int[] colors;
+        float[] at;
+        float strength;
+        if (phase == 0) {                                                   // night
+            colors = new int[] {0xFF040816, 0xFF0B1630, 0xFF132443, 0xFF060A14, 0xFF000000};
+            at = new float[] {0f, 0.3f, 0.5f, 0.7f, 0.9f};
+            strength = weather == 0 ? 1f : 0.75f;
+        } else if (weather == 3) {                                          // rain
+            colors = new int[] {0xFF151C24, 0xFF26323E, 0xFF2F3B47, 0xFF0E1216, 0xFF000000};
+            at = new float[] {0f, 0.3f, 0.5f, 0.7f, 0.9f};
+            strength = phase == 2 ? 1f : 0.8f;
+        } else if (weather == 4) {                                          // snow
+            colors = new int[] {0xFF2A3340, 0xFF4A5666, 0xFF66727F, 0xFF1A1E24, 0xFF000000};
+            at = new float[] {0f, 0.3f, 0.5f, 0.7f, 0.9f};
+            strength = phase == 2 ? 0.8f : 0.65f;
+        } else if (weather == 2 || weather == 1) {                          // fog, overcast
+            colors = new int[] {0xFF22272C, 0xFF3A4046, 0xFF4A5056, 0xFF15181B, 0xFF000000};
+            at = new float[] {0f, 0.3f, 0.5f, 0.7f, 0.9f};
+            strength = phase == 2 ? 0.85f : 0.7f;
+        } else if (phase == 1) {                                            // dawn
+            colors = new int[] {0xFF14203D, 0xFF3C3F6A, 0xFFC9785A, 0xFF2A1A1E, 0xFF000000};
+            at = STOPS5;
+            strength = 0.75f;
+        } else if (phase == 3) {                                            // dusk
+            colors = new int[] {0xFF1E1838, 0xFF4A2A5A, 0xFFB3456A, 0xFFF09A40, 0xFF2A1310, 0xFF000000};
+            at = new float[] {0f, 0.2f, 0.36f, 0.46f, 0.6f, 0.85f};
+            strength = 0.72f;
+        } else {                                                            // day
+            colors = new int[] {0xFF1D4F8F, 0xFF4F86BF, 0xFF8FB5D6, 0xFF1B2A38, 0xFF000000};
+            at = new float[] {0f, 0.30f, 0.48f, 0.66f, 0.88f};
+            strength = 0.55f;
+        }
+        p.setShader(new LinearGradient(0, 0, 0, h, colors, at, Shader.TileMode.CLAMP));
+        c.drawRect(0, 0, w, h, p);
+        p.setShader(null);
+        if (strength < 1) {
+            p.setColor(Tile.withAlpha(Color.BLACK, Math.round(255 * (1 - strength))));
+            c.drawRect(0, 0, w, h, p);
+        }
+        boolean clear = weather == 0;
+        if (phase == 0) {
+            if (clear) stars(c, p, w, h);
+            blob(c, p, w, h, 0.8f, 0.12f, 0.18f * G, 0.18f * G, scale(0xFF9FB6FF, 0.10f));
+        } else if (clear && phase == 1) {
+            blob(c, p, w, h, 0.25f, 0.42f, 0.35f * G, 0.18f * G, scale(0xFFFFB07A, 0.35f));
+        } else if (clear && phase == 3) {
+            blob(c, p, w, h, 0.72f, 0.46f, 0.30f * G, 0.14f * G, scale(0xFFFFC070, 0.40f));
+        } else if (clear) {
+            blob(c, p, w, h, 0.78f, 0.05f, 0.35f * G, 0.30f * G, scale(0xFFFFF4D6, 0.18f));
+        }
+    }
+
+    private static void stars(Canvas c, Paint p, int w, int h) {
+        java.util.Random r = new java.util.Random(11);
+        p.setShader(null);
+        for (int i = 0; i < 90; i++) {
+            float x = r.nextFloat() * w, y = r.nextFloat() * h * 0.5f;
+            p.setColor(Tile.withAlpha(Color.WHITE, 50 + r.nextInt(110)));
+            c.drawCircle(x, y, 2.2f + r.nextFloat() * 1.6f, p);
+        }
+    }
+
+    // ---------------------------------------------------------------- shared
 
     private static int hsv(float h, float s, float v) {
         return Color.HSVToColor(new float[] {((h % 360) + 360) % 360, s, v});
@@ -308,74 +478,6 @@ final class Ambient extends View {
     private static void fadeDown(Canvas c, Paint p, int w, int h, float from, float to) {
         p.setShader(new LinearGradient(0, h * from, 0, h * to, 0x00000000, 0xFF000000, Shader.TileMode.CLAMP));
         c.drawRect(0, 0, w, h, p);
-    }
-
-    /**
-     * Three slanting bands of light in the app's colour and two neighbours, softly overlapping, with
-     * a slow ripple along them. The bands are summed per step, so overlaps blend instead of clipping.
-     */
-    private static void aurora(Canvas c, Paint p, int w, int h, float hue) {
-        float gx = 0.9f / w, gy = -0.55f / h, g2 = gx * gx + gy * gy;
-        float[][] bands = {{0.30f, 0.07f, hue + 36, 0.70f, 0.35f}, {0.55f, 0.10f, hue, 0.75f, 0.55f},
-                {0.80f, 0.06f, hue - 29, 0.80f, 0.30f}};
-        int n = 48;
-        int[] colors = new int[n + 1];
-        float[] stops = new float[n + 1];
-        for (int i = 0; i <= n; i++) {
-            float t = i / (float) n, r = 0, gr = 0, b = 0;
-            for (float[] band : bands) {
-                float k = (float) Math.exp(-Math.pow((t - band[0]) / band[1], 2));
-                int col = hsv(band[2], band[3], band[4]);
-                r += k * Color.red(col);
-                gr += k * Color.green(col);
-                b += k * Color.blue(col);
-            }
-            colors[i] = Color.rgb(Math.min(255, Math.round(r)), Math.min(255, Math.round(gr)), Math.min(255, Math.round(b)));
-            stops[i] = t;
-        }
-        // From where the bands' measure is 0 to where it is 1, across the screen at a slant.
-        p.setShader(new LinearGradient(0, 0, gx / g2, gy / g2, colors, stops, Shader.TileMode.CLAMP));
-        c.drawRect(0, 0, w, h, p);
-        // The ripple: darker every so often along a second slant, so the bands look like curtains.
-        float rx = 9f / w, ry = 4f / h, r2 = rx * rx + ry * ry, period = (float) Math.PI;
-        int m = 16;
-        int[] shade = new int[m + 1];
-        float[] at = new float[m + 1];
-        for (int i = 0; i <= m; i++) {
-            double v = Math.sin(i / (double) m * Math.PI);
-            shade[i] = Tile.withAlpha(Color.BLACK, (int) Math.round(255 * 0.45 * (1 - v * v)));
-            at[i] = i / (float) m;
-        }
-        p.setShader(new LinearGradient(0, 0, rx / r2 * period, ry / r2 * period, shade, at, Shader.TileMode.REPEAT));
-        c.drawRect(0, 0, w, h, p);
-    }
-
-    /**
-     * Google-TV-like light: a broad wash from the top right in a calmed version of the app's
-     * colour, and a smaller one from the top left in a neighbouring hue, for depth. Five stops
-     * ease each off, so there is no visible rim; the bottom stays black.
-     */
-    private static void glow(Canvas c, Paint p, int color, int w, int h) {
-        if (color == 0) return;
-        float[] hsv = new float[3];
-        Color.colorToHSV(color, hsv);
-        hsv[1] = Math.min(hsv[1], 0.78f);
-        hsv[2] = 0.88f;
-        int main = Color.HSVToColor(hsv);
-        hsv[0] = (hsv[0] + 28) % 360;
-        hsv[1] *= 0.9f;
-        hsv[2] = 0.72f;
-        int side = Color.HSVToColor(hsv);
-        float[] stops = {0f, 0.22f, 0.48f, 0.75f, 1f};
-        p.setShader(new RadialGradient(w * 0.74f, -h * 0.1f, w * 0.92f,
-                new int[] {a(main, 0.50f), a(main, 0.32f), a(main, 0.15f), a(main, 0.05f), 0},
-                stops, Shader.TileMode.CLAMP));
-        c.drawRect(0, 0, w, h, p);
-        p.setShader(new RadialGradient(w * 0.16f, -h * 0.02f, w * 0.58f,
-                new int[] {a(side, 0.30f), a(side, 0.18f), a(side, 0.08f), a(side, 0.025f), 0},
-                stops, Shader.TileMode.CLAMP));
-        c.drawRect(0, 0, w, h, p);
-        p.setShader(null);
     }
 
     private static int a(int color, float alpha) {

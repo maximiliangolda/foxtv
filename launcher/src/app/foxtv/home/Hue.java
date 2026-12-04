@@ -529,6 +529,34 @@ final class Hue {
     }
 
     /**
+     * Where the day is at the weather place: 0 night, 1 morning (around sunrise), 2 day, 3 evening
+     * (around sunset). Without a place, sunrise at 7 and sunset at 19 o'clock.
+     */
+    static int sunPhase(SharedPreferences p) {
+        double now, rise, set;
+        if (p.contains("w.lat")) {
+            java.util.Calendar utc = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC"));
+            int day = utc.get(java.util.Calendar.DAY_OF_YEAR);
+            double lat = p.getFloat("w.lat", 0), lon = p.getFloat("w.lon", 0);
+            now = utc.get(java.util.Calendar.HOUR_OF_DAY) + utc.get(java.util.Calendar.MINUTE) / 60.0;
+            rise = sun(day, lat, lon, true);
+            set = sun(day, lat, lon, false);
+            if (Double.isInfinite(rise)) return 0;                    // polar night
+            if (Double.isNaN(rise) || Double.isNaN(set)) return 2;   // midnight sun
+        } else {
+            java.util.Calendar cal = java.util.Calendar.getInstance();
+            now = cal.get(java.util.Calendar.HOUR_OF_DAY) + cal.get(java.util.Calendar.MINUTE) / 60.0;
+            rise = 7;
+            set = 19;
+        }
+        double toRise = norm(now - rise + 12, 24) - 12, toSet = norm(now - set + 12, 24) - 12;
+        if (toRise >= -1 && toRise < 1.5) return 1;
+        if (toSet >= -1.5 && toSet < 1) return 3;
+        boolean light = rise < set ? now >= rise && now < set : now >= rise || now < set;
+        return light ? 2 : 0;
+    }
+
+    /**
      * Sunrise or sunset in UTC hours (the usual almanac formula, zenith 90.833°). NaN when the
      * sun neither rises nor sets that day; +Infinity marks a day it stays below the horizon.
      */

@@ -51,7 +51,7 @@ public final class Home extends Activity {
     static volatile boolean inFront;
 
     static final int FAVORITES = 0, RECENTS = 1, ALL = 2, FOLDER = 10;
-    static final String[] BG_NAMES = {"Ambient", "Mesh", "Spotlight", "Aurora", "Nebel", "Schwarz"};
+    static final String[] BG_NAMES = {"Ambient", "Glow", "Himmel", "Fast schwarz", "Schwarz"};
     static final String[] CLOCK_NAMES = {"System", "24 Stunden", "12 Stunden"};
 
     Apps apps;
@@ -139,6 +139,9 @@ public final class Home extends Activity {
         Guard.arrived(this);
         if (weather != null) weather.refresh(false);
         ambient.live(true);
+        ambient.refreshSky();
+        getWindow().getDecorView().removeCallbacks(skyTick);
+        getWindow().getDecorView().postDelayed(skyTick, 10 * 60_000);
         askCapture(false);
         if (current != null) Hue.follow(this, current.app.color);
         watchAirPlay.run();
@@ -166,6 +169,7 @@ public final class Home extends Activity {
     protected void onPause() {
         getWindow().getDecorView().removeCallbacks(watchAirPlay);
         ambient.live(false);                                 // nothing moves while an app plays
+        getWindow().getDecorView().removeCallbacks(skyTick);
         inFront = false;
         away = true;
         endMove();
@@ -544,6 +548,16 @@ public final class Home extends Activity {
         v.animate().alpha(to).setDuration(280).setInterpolator(new DecelerateInterpolator()).start();
     }
 
+    /** "Himmel" follows the day and the weather: looked at again every ten minutes while in front. */
+    private final Runnable skyTick = new Runnable() {
+        @Override
+        public void run() {
+            if (!inFront) return;
+            ambient.refreshSky();
+            getWindow().getDecorView().postDelayed(this, 10 * 60_000);
+        }
+    };
+
     /** A menu opens: the home screen recedes a little, like a window behind a dialog. */
     void recede(boolean back) {
         scroll.setPivotX(scroll.getWidth() / 2f);
@@ -802,8 +816,8 @@ public final class Home extends Activity {
             getWindow().getDecorView().removeCallbacks(relaunch);
             getWindow().getDecorView().postDelayed(relaunch, 700);
         }));
-        rows.add(new Sheet.Row("Hintergrund", () -> BG_NAMES[clamp(apps.prefs.getInt("bg2", 0), BG_NAMES.length)],
-                d -> step("bg2", d, BG_NAMES.length)));
+        rows.add(new Sheet.Row("Hintergrund", () -> BG_NAMES[clamp(apps.prefs.getInt("bg3", 0), BG_NAMES.length)],
+                d -> step("bg3", d, BG_NAMES.length)));
         rows.add(new Sheet.Row("Bewegter Hintergrund", () -> apps.prefs.getBoolean("motion", true) ? "An" : "Aus", d -> {
             apps.prefs.edit().putBoolean("motion", !apps.prefs.getBoolean("motion", true)).apply();
             applyPrefs();
@@ -843,13 +857,16 @@ public final class Home extends Activity {
     }
 
     private void applyPrefs() {
-        if (!apps.prefs.contains("bg2")) {
-            // The earlier looks: Farbverlauf became Mesh, Schwarz stays, the grey bases became Nebel.
-            int old = apps.prefs.getInt("bg", 0);
-            int[] to = {Ambient.AMBIENT, Ambient.MESH, Ambient.BLACK, Ambient.NEBEL, Ambient.NEBEL, Ambient.NEBEL};
-            apps.prefs.edit().putInt("bg2", to[clamp(old, to.length)]).remove("bg").apply();
+        if (!apps.prefs.contains("bg3")) {
+            // Earlier looks carry over: gradients become Glow, grey/fog ones Himmel, Spotlight the
+            // nearly black one, Ambient and Schwarz stay.
+            int[] v2 = {Ambient.AMBIENT, Ambient.GLOW, Ambient.DIM, Ambient.GLOW, Ambient.SKY, Ambient.BLACK};
+            int[] v1 = {Ambient.AMBIENT, Ambient.GLOW, Ambient.BLACK, Ambient.SKY, Ambient.SKY, Ambient.SKY};
+            int to = apps.prefs.contains("bg2") ? v2[clamp(apps.prefs.getInt("bg2", 0), v2.length)]
+                    : v1[clamp(apps.prefs.getInt("bg", 0), v1.length)];
+            apps.prefs.edit().putInt("bg3", to).remove("bg2").remove("bg").apply();
         }
-        ambient.setMode(clamp(apps.prefs.getInt("bg2", 0), BG_NAMES.length));
+        ambient.setMode(clamp(apps.prefs.getInt("bg3", 0), BG_NAMES.length));
         ambient.setMotion(apps.prefs.getBoolean("motion", true));
         int c = clamp(apps.prefs.getInt("clock", 0), 3);
         String h24 = "HH:mm", h12 = "h:mm";

@@ -217,7 +217,7 @@ final class Weather extends View {
     }
 
     /** WMO weather codes in six groups: clear, cloudy, fog, rain, snow, thunder. */
-    private static int kind(int wmo) {
+    static int kind(int wmo) {
         if (wmo <= 0) return 0;
         if (wmo <= 3) return 1;
         if (wmo == 45 || wmo == 48) return 2;

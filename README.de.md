@@ -45,7 +45,7 @@ Launcher), mit eigenem Design für OLED-Fernseher.
   Menü oder eine App, weicht die Startseite ein Stück nach hinten.
 - **Bewegung mit Maß:** Der App-Name oben gleitet aus der Richtung, in die du drückst; die Seite federt beim
   Reihenwechsel leicht nach; beim Zurückkommen blenden die Reihen gestaffelt ein. Der Hintergrund wandert
-  kaum merklich (abschaltbar: Optionen › Bewegter Hintergrund). Läuft eine App, zeichnet FoxTV nichts.
+  und atmet langsam (abschaltbar: Optionen › Bewegter Hintergrund). Läuft eine App, zeichnet FoxTV nichts.
 - **Töne:** die Navigationstöne von Fire TV selbst (Einstellungen › Display & Audio › Audio).
 - **Flüssige Animationen:** Karten heben sich mit leichter Federung, Reihen und Seite gleiten weich
   statt zu springen, beim Zurückkehren blendet der Startbildschirm sanft ein.
@@ -87,7 +87,10 @@ Launcher), mit eigenem Design für OLED-Fernseher.
   (dafür erlaubt `foxtv.sh` einmalig den Nutzungszugriff).
 - **Hilfe zu den Pro-Tasten 1 & 2** in den Optionen.
 - **App-Suche** (Lupe oben): Namen eintippen, App starten. Filme & Serien weiter per Mikrofon-Taste.
-- **Hintergründe:** Ambient, Farbverlauf, Schwarz – und für Nicht-OLED-Fernseher Graphit, Schiefer, Mitternacht.
+- **Hintergründe:** **Ambient** (wie bei Google TV: weiche Farben aus dem Bild der gewählten App), **Glow**
+  (ein leuchtendes Licht in der App-Farbe), **Himmel** (folgt Tageszeit und Wetter am Wetter-Ort: Dämmerung,
+  Tag, Abendrot, Sternennacht, Regen, Nebel, Schnee), **Fast schwarz** und **Schwarz**. Alle laufen unten in
+  reines Schwarz aus, unter feinem Filmkorn.
 - **Zurück-Taste** führt in Menüs eine Ebene höher (z. B. Szenen › Licht), wie bei tvOS.
 - **Sprache:** System (Standard), Deutsch oder English.
 - **Schnell:** Der Hintergrund wird pro Kachelwechsel einmal vorgerechnet, statt bei jedem Bild neu gezeichnet.
@@ -107,7 +110,7 @@ Launcher), mit eigenem Design für OLED-Fernseher.
 | Zurück / Home | zurück zur ersten Favoriten-App |
 | Home lange drücken | Fire-OS-Schnellmenü (unverändert) |
 
-**Optionen:** Sprache (System · Deutsch · English), Hintergrund (Ambient · Farbverlauf · Schwarz · Graphit · Schiefer · Mitternacht), bewegter Hintergrund, Uhr (24 h/12 h),
+**Optionen:** Sprache (System · Deutsch · English), Hintergrund (Ambient · Glow · Himmel · Fast schwarz · Schwarz), bewegter Hintergrund, Uhr (24 h/12 h),
 Wetter-Ort, Ordner, ausgeblendete Apps zurückholen, freier Speicher, Verlauf löschen, Hilfe zu den Pro-Tasten,
 Fire-TV-Einstellungen, Amazon-Startseite öffnen.
 
@@ -182,7 +185,7 @@ data/                     Paketlisten (aus dumbtv, MIT)
 launcher/build.sh         baut die APK mit aapt2/javac/d8 – kein Gradle
 launcher/src/…/Home.java      Startbildschirm, Tasten, Menüs
 launcher/src/…/Tile.java      Kachel: Tiefe, Glühen, Lichtreflex
-launcher/src/…/Ambient.java   Hintergrund: Schwarz + Farbverlauf + weiches Artwork
+launcher/src/…/Ambient.java   Hintergrund: Ambient, Glow, Himmel, Fast schwarz, Schwarz
 launcher/src/…/Art.java       Banner/Icons laden, Farbe bestimmen, Weichzeichnen
 launcher/src/…/Sheet.java     seitliches Menü-Panel und eigene Tastatur
 launcher/src/…/Glass.java     Milchglas-Hintergrund der Menüs

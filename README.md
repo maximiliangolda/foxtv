@@ -45,7 +45,7 @@ English: Options › Language. On a Fire TV you see your own apps with their ban
   opens, the home screen moves back a little.
 - **Measured motion:** the app name at the top slides in from the direction you press; the page settles
   with a slight spring between rows; when you come back, the rows arrive one after another. The
-  background drifts barely noticeably (can be switched off: Options › Moving background). While an app
+  background drifts and breathes slowly (can be switched off: Options › Moving background). While an app
   runs, FoxTV draws nothing.
 - **Sounds:** Fire TV's own navigation sounds (Settings › Display & Audio › Audio).
 - **Smooth animations:** cards lift with a light spring, rows and the page glide instead of jumping,
@@ -90,7 +90,10 @@ English: Options › Language. On a Fire TV you see your own apps with their ban
 - **Help for the Pro buttons 1 & 2** in the options.
 - **App search** (magnifier at the top): type a name, start the app. Films and series still via the
   microphone button.
-- **Backgrounds:** Ambient, Gradient, Black – and for non-OLED TVs Graphite, Slate, Midnight.
+- **Backgrounds:** **Ambient** (like Google TV: soft colours of the selected app's artwork), **Glow**
+  (one luminous light in the app's colour), **Sky** (follows time of day and weather at your weather
+  place: dawn, day, dusk, starry night, rain, fog, snow), **Near black** and **Black**. All fade to pure
+  black at the bottom, under a fine film grain.
 - **Back button** goes up one level in menus (e.g. Scenes › Lights), as on tvOS.
 - **Language:** System (default), Deutsch or English.
 - **Fast:** the background is painted once per tile change instead of on every frame.
@@ -110,8 +113,7 @@ English: Options › Language. On a Fire TV you see your own apps with their ban
 | Back / Home | back to the first favorite |
 | Hold Home | Fire OS quick menu (unchanged) |
 
-**Options:** Language (System · Deutsch · English), Background (Ambient · Gradient · Black · Graphite ·
-Slate · Midnight), moving background, Clock (24 h/12 h), weather place, folders, bring back hidden apps, free storage,
+**Options:** Language (System · Deutsch · English), Background (Ambient · Glow · Sky · Near black · Black), moving background, Clock (24 h/12 h), weather place, folders, bring back hidden apps, free storage,
 clear history, help for the Pro buttons, Fire TV settings, open Amazon's home screen.
 
 You assign the two free buttons of the Pro remote to your favorite apps in the Fire TV settings
@@ -190,7 +192,7 @@ data/                     package lists (from dumbtv, MIT)
 launcher/build.sh         builds the APK with aapt2/javac/d8 – no Gradle
 launcher/src/…/Home.java      home screen, keys, menus
 launcher/src/…/Tile.java      card: depth, glow, sheen
-launcher/src/…/Ambient.java   background: black + gradient + soft artwork
+launcher/src/…/Ambient.java   background: Ambient, Glow, Sky, Near black, Black
 launcher/src/…/Art.java       load banners/icons, find their color, blur
 launcher/src/…/Sheet.java     side menu panel and FoxTV's own keyboard
 launcher/src/…/Glass.java     frosted-glass background of the menus
