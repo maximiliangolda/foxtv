@@ -96,7 +96,7 @@ final class Ambient extends View {
     void setMode(int m) {
         if (m == mode) return;
         mode = m;
-        live(live || m != BLACK);
+        live(Home.inFront);                                 // moves only while the home screen is in front
         render(false);
     }
 
