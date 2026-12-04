@@ -77,8 +77,8 @@ Launcher, Uhr-Bildschirmschoner), mit eigenem Design für OLED-Fernseher.
 - **Sprache:** System (Standard), Deutsch oder English.
 - **Schnell:** Der Hintergrund wird pro Kachelwechsel einmal vorgerechnet, statt bei jedem Bild neu gezeichnet.
 - **AirPlay auf Abruf:** Der Empfänger startet nicht mit dem Fernseher, sondern erst, wenn du in Streamen
-  „iPhone & iPad“ wählst (unsichtbar, nach 1–2 s ist er bereit); danach läuft er im Hintergrund und
-  erscheint beim Verbinden vom iPhone sofort im Vollbild. Am iPhone heißt er „FoxTV“.
+  „iPhone & iPad“ wählst – wie bei Android öffnet sich dann seine Oberfläche; danach läuft er im
+  Hintergrund und erscheint beim Verbinden vom iPhone sofort im Vollbild. Am iPhone heißt er „FoxTV“.
   Gehst du während der Übertragung zur Startseite, läuft sie klein weiter, und die Pille
   „AirPlay läuft · Vollbild“ holt sie mit einem Druck auf OK zurück.
 

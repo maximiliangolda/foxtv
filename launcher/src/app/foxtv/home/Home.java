@@ -145,11 +145,6 @@ public final class Home extends Activity {
             stale = false;
             refresh();
         }
-        if (airplayHelpPending) {
-            airplayHelpPending = false;
-            Intent ap = getPackageManager().getLaunchIntentForPackage(AIRPLAY);
-            if (ap != null) airplayHelp(ap);
-        }
         if (away) {
             away = false;
             enter();
@@ -974,10 +969,10 @@ public final class Home extends Activity {
         final Intent airplay = pm.getLeanbackLaunchIntentForPackage(AIRPLAY) != null
                 ? pm.getLeanbackLaunchIntentForPackage(AIRPLAY) : pm.getLaunchIntentForPackage(AIRPLAY);
         if (airplay != null) {
-            // Started on demand (airplayOn); then it opens full screen by itself when an iPhone
-            // connects. Its own settings screen is only a fallback.
+            // Opened on demand, like Android's mirroring: the receiver starts its server when it
+            // opens, and switches to full screen by itself when an iPhone connects.
             if (airplayLive) rows.add(Sheet.Row.link("iPhone & iPad", "Läuft", () -> open(airplay)));
-            else rows.add(new Sheet.Row("iPhone & iPad", () -> airplayOn(airplay)));
+            else rows.add(new Sheet.Row("iPhone & iPad", () -> open(airplay)));
         } else {
             rows.add(Sheet.Row.link("iPhone & iPad", "Einrichten", () -> {
                 List<Sheet.Row> r = new ArrayList<>();
@@ -1068,60 +1063,6 @@ public final class Home extends Activity {
             if (ap != null) open(ap.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
         });
         return v;
-    }
-
-    /** Set while the receiver is started on demand; Home shows the AirPlay help when it is back. */
-    private boolean airplayHelpPending;
-
-    private static boolean airplayUp() {
-        try (java.net.Socket sock = new java.net.Socket()) {
-            sock.connect(new java.net.InetSocketAddress("127.0.0.1", 7000), 300);
-            return true;
-        } catch (java.io.IOException e) {
-            return false;
-        }
-    }
-
-    /**
-     * "iPhone & iPad": the receiver runs only once asked for, like Android's mirroring, so nothing
-     * starts with the TV and no iPhone knocks on it at boot. If its server is not up yet, the
-     * receiver is opened under Guard's black cover (it starts its server when opened) and FoxTV
-     * comes back as soon as the server answers, with the instructions.
-     */
-    private void airplayOn(final Intent ap) {
-        Net.async(Home::airplayUp, up -> {
-            if (Boolean.TRUE.equals(up) || !Guard.ready()) {
-                airplayHelp(ap);
-                if (!Boolean.TRUE.equals(up)) open(ap);           // no cover available: open it plainly
-                return;
-            }
-            airplayHelpPending = true;
-            Guard.warmUp();
-            try {
-                startActivity(new Intent(ap).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION));
-            } catch (RuntimeException e) {
-                airplayHelpPending = false;
-                return;
-            }
-            pollAirPlay(0);
-        });
-    }
-
-    private void pollAirPlay(final int n) {
-        Net.async(Home::airplayUp, up -> {
-            if (inFront) return;                                  // Guard already brought FoxTV back
-            if (Boolean.TRUE.equals(up) || n >= 25) Guard.bringHome();
-            else getWindow().getDecorView().postDelayed(() -> pollAirPlay(n + 1), 250);
-        });
-    }
-
-    private void airplayHelp(final Intent ap) {
-        List<Sheet.Row> r = new ArrayList<>();
-        r.add(Sheet.Row.info("Am iPhone: Kontrollzentrum ›"));
-        r.add(Sheet.Row.info("Bildschirmsynchronisierung › FoxTV"));
-        r.add(new Sheet.Row("Empfänger-Einstellungen", () -> open(ap)));
-        sheet.open("AirPlay", "Bereit", r);
-        sheet.back(this::cast);
     }
 
     /** Fire TV's own Miracast receiver ("Display Mirroring"), if this build lets apps open it. */

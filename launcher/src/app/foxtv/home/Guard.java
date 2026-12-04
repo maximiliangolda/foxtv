@@ -56,9 +56,7 @@ public final class Guard extends AccessibilityService {
     private boolean receiverFront, userSession;
     private int noMenu;
     private long receiverSince;
-    private static volatile long userOpened, warmUp;
-    /** How long a covered receiver may wait for a picture (longer while FoxTV starts it itself). */
-    private long noStreamLimit = NO_STREAM_MS;
+    private static volatile long userOpened;
     /** Wait this long for a picture before an unasked receiver is sent back. */
     private static final long NO_STREAM_MS = 3000;
 
@@ -67,27 +65,6 @@ public final class Guard extends AccessibilityService {
         userOpened = SystemClock.uptimeMillis();
     }
 
-    /** True once the service runs and its black cover exists. */
-    static boolean ready() {
-        return running != null && running.cover != null;
-    }
-
-    /** FoxTV starts the receiver under the cover to bring its server up; Home calls bringHome(). */
-    static void warmUp() {
-        warmUp = SystemClock.uptimeMillis();
-    }
-
-    /** Back to FoxTV from a covered receiver (a bound accessibility service may start activities). */
-    static void bringHome() {
-        Guard g = running;
-        if (g == null || !g.receiverFront) return;          // FoxTV (or another app) is already back
-        try {
-            g.startActivity(new Intent(g, Home.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
-                    | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_NO_ANIMATION));
-        } catch (RuntimeException ignored) {
-        }
-        home(g, 300);
-    }
     private View cover;
     private boolean onAmazonHome, pending;
     private long lastLaunch;
@@ -290,7 +267,7 @@ public final class Guard extends AccessibilityService {
         boolean menu = hasSelected(root, new int[] {400});
         root.recycle();
         long since = SystemClock.uptimeMillis() - receiverSince;
-        boolean unasked = !streamSeen && !userSession && since >= noStreamLimit;
+        boolean unasked = !streamSeen && !userSession && since >= NO_STREAM_MS;
         // A picture only counts when seen twice in a row and not in the very first moment: the
         // receiver's first frames (before its tab bar is laid out) have no selected tab either.
         noMenu = menu ? 0 : noMenu + 1;
@@ -325,13 +302,12 @@ public final class Guard extends AccessibilityService {
             noMenu = 0;
             receiverSince = now;
             userSession = now - userOpened < 5000;
-            noStreamLimit = now - warmUp < 5000 ? 8000 : NO_STREAM_MS;
             // Opened by itself (an iPhone knocking): hide it under the black cover until a
             // picture shows; its menu is never seen.
             if (!userSession && cover != null) {
                 cover.setVisibility(View.VISIBLE);
                 handler.removeCallbacks(uncover);
-                handler.postDelayed(uncover, noStreamLimit + 2500);
+                handler.postDelayed(uncover, NO_STREAM_MS + 2500);
             }
         }
         handler.removeCallbacks(watchStream);
