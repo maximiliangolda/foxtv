@@ -188,7 +188,7 @@ final class Tile extends View {
                 Shader.TileMode.CLAMP);
         cardShader = null;
         shaded = null;
-        edgeShader = new LinearGradient(0, 0, 0, home.dp(16), 0xFFFFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP);
+        edgeShader = new LinearGradient(0, 0, 0, home.dp(9), 0xFFFFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP);
     }
 
     private LinearGradient edgeShader;
@@ -229,13 +229,13 @@ final class Tile extends View {
         // A fine light along the top edge, like glass in grazing light; brighter when focused.
         if (edgeShader != null) {
             edge.setStyle(Paint.Style.STROKE);
-            edge.setStrokeWidth(home.dp(1));
+            edge.setStrokeWidth(home.dp(0.75f));
             edge.setShader(edgeShader);
-            edge.setAlpha(Math.round(255 * (0.22f + 0.3f * Math.min(1, focus))));
+            edge.setAlpha(Math.round(255 * (0.08f + 0.12f * Math.min(1, focus))));
             tmp.set(rect);
             tmp.inset(home.dp(0.5f), home.dp(0.5f));
             c.save();
-            c.clipRect(0, 0, w, home.dp(16));
+            c.clipRect(0, 0, w, home.dp(9));
             c.drawRoundRect(tmp, radius, radius, edge);
             c.restore();
         }
