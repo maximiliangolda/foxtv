@@ -44,6 +44,18 @@ ask_no() { local r; r=$(input "$1 [j/N]"); [[ $r =~ ^[JjYy] ]]; }
 list() { sed -e 's/#.*//' "$1" | awk 'NF {print $1}'; }
 
 need_device() {
+  # Mehrere Geräte (z. B. ein Emulator nebenbei): das einzige echte Gerät nehmen, sonst nachfragen.
+  if [[ -z ${ADB_SERIAL:-} ]]; then
+    local all real
+    all=$("$ADB" devices | awk 'NR > 1 && $2 == "device" {print $1}')
+    if (( $(printf '%s\n' "$all" | grep -c .) > 1 )); then
+      real=$(printf '%s\n' "$all" | grep -v '^emulator-' || true)
+      if (( $(printf '%s\n' "$real" | grep -c .) == 1 )); then ADB_SERIAL=$real
+      else
+        echo "Fehler: mehrere Geräte verbunden ($(echo $all)). Wähle eins: ADB_SERIAL=<Gerät> ./foxtv.sh …" >&2; exit 1
+      fi
+    fi
+  fi
   [[ $(a get-state 2>/dev/null || true) == device ]] || {
     echo "Fehler: kein Fire TV verbunden. Erst: ./foxtv.sh connect <IP-Adresse>" >&2; exit 1; }
   SDK=$(sh_ getprop ro.build.version.sdk)
