@@ -17,6 +17,7 @@ import android.graphics.Shader;
 import android.text.TextPaint;
 import android.text.TextUtils;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.ViewOutlineProvider;
 import android.view.animation.DecelerateInterpolator;
 import android.view.animation.OvershootInterpolator;
@@ -168,6 +169,7 @@ final class Tile extends View {
         setScaleY(1 + scaleUp * f);
         setTranslationZ(home.dp(8) * f);                   // a gentle lift; the light does the rest
         invalidate();
+        if (getParent() instanceof View) ((View) getParent()).invalidate();   // the row paints the light
     }
 
     /** A short bump when there is nowhere further to go. */
@@ -217,29 +219,6 @@ final class Tile extends View {
         int w = getWidth(), h = getHeight();
         if (w == 0) return;
         int glow = app.color != 0 ? app.color : home.accent();
-
-        // Soft light under the card in the app's colour: a real gaussian blur, painted once and
-        // reused, so it fades out without steps. Parents do not clip, so it spills out.
-        if (focus > 0.01f) {
-            Bitmap halo = halo(w, h, glow);
-            float r = home.dp(HALO);
-            // Depth: the card is lit from above, so it casts a soft, dark shadow of its own colour
-            // below it; the halo is that shadow's shape, recoloured.
-            if (shadowFor != glow) {
-                shadowPaint.setColorFilter(new android.graphics.PorterDuffColorFilter(
-                        mix(glow, 0xFF000000, 0.78f), android.graphics.PorterDuff.Mode.SRC_IN));
-                shadowFor = glow;
-            }
-            float inset = w * 0.08f, drop = home.dp(18) * Math.min(1, focus);
-            tmp.set(-r + inset, -r + drop, w + r - inset, h + r + drop);
-            shadowPaint.setAlpha(Math.round(235 * Math.min(1, focus)));
-            c.drawBitmap(halo, null, tmp, shadowPaint);
-            // Lit from above: the glow reaches little upwards (not over the row's title), wide to
-            // the sides and below.
-            tmp.set(-r, -r * 0.35f + home.dp(4), w + r, h + r * 1.15f);
-            haloPaint.setAlpha(Math.round(255 * Math.min(1, focus)));
-            c.drawBitmap(halo, null, tmp, haloPaint);
-        }
 
         if (app.art != null && app.banner) drawBanner(c, w, h);
         else drawIconCard(c, w, h);
@@ -295,7 +274,53 @@ final class Tile extends View {
         }
     }
 
-    private static final float HALO = 44;                 // how far the light reaches, dp
+    /**
+     * Paints the light of the row's focused card. The row calls this before it draws its cards,
+     * so the light spreads wide behind the neighbouring cards instead of over them.
+     */
+    static void drawGlows(ViewGroup row, Canvas c) {
+        for (int i = 0; i < row.getChildCount(); i++) {
+            View v = row.getChildAt(i);
+            if (!(v instanceof Tile) || v.getVisibility() != VISIBLE || ((Tile) v).focus <= 0.01f) continue;
+            int save = c.save();
+            c.translate(v.getLeft(), v.getTop());
+            c.concat(v.getMatrix());
+            ((Tile) v).drawGlow(c, v.getAlpha());
+            c.restoreToCount(save);
+        }
+    }
+
+    private void drawGlow(Canvas c, float alpha) {
+        int w = getWidth(), h = getHeight();
+        if (w == 0) return;
+        int glow = app.color != 0 ? app.color : home.accent();
+        float focus = this.focus * alpha;
+        // Soft light under the card in the app's colour: a real gaussian blur, painted once and
+        // reused, so it fades out without steps. Parents do not clip, so it spills out.
+        {
+            Bitmap halo = halo(w, h, glow);
+            float r = home.dp(HALO);
+            // Depth: the card is lit from above, so it casts a soft, dark shadow of its own colour
+            // below it; the halo is that shadow's shape, recoloured.
+            if (shadowFor != glow) {
+                shadowPaint.setColorFilter(new android.graphics.PorterDuffColorFilter(
+                        mix(glow, 0xFF000000, 0.78f), android.graphics.PorterDuff.Mode.SRC_IN));
+                shadowFor = glow;
+            }
+            float inset = w * 0.08f, drop = home.dp(18) * Math.min(1, focus);
+            tmp.set(-r + inset, -r + drop, w + r - inset, h + r + drop);
+            shadowPaint.setAlpha(Math.round(235 * Math.min(1, focus)));
+            c.drawBitmap(halo, null, tmp, shadowPaint);
+            // Lit from above: the glow reaches little upwards (not over the row's title), wide to
+            // the sides and below.
+            tmp.set(-r, -r * 0.3f + home.dp(4), w + r, h + r * 1.25f);
+            haloPaint.setAlpha(Math.round(255 * Math.min(1, focus)));
+            c.drawBitmap(halo, null, tmp, haloPaint);
+        }
+
+    }
+
+    private static final float HALO = 64;                 // how far the light reaches, dp
     private final Paint haloPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
     private Bitmap haloBmp;
     private int haloColor, haloW, haloH;
@@ -309,8 +334,8 @@ final class Tile extends View {
         Canvas c = new Canvas(b);
         c.scale(q, q);
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        p.setColor(withAlpha(color, 135));
-        p.setMaskFilter(new BlurMaskFilter(r * 0.8f, BlurMaskFilter.Blur.NORMAL));
+        p.setColor(withAlpha(color, 150));
+        p.setMaskFilter(new BlurMaskFilter(r * 0.9f, BlurMaskFilter.Blur.NORMAL));
         c.drawRoundRect(new RectF(r, r, r + w, r + h), radius, radius, p);
         haloBmp = b;
         haloColor = color;

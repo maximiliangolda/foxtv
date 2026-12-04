@@ -87,10 +87,11 @@ Launcher), mit eigenem Design für OLED-Fernseher.
   (dafür erlaubt `foxtv.sh` einmalig den Nutzungszugriff).
 - **Hilfe zu den Pro-Tasten 1 & 2** in den Optionen.
 - **App-Suche** (Lupe oben): Namen eintippen, App starten. Filme & Serien weiter per Mikrofon-Taste.
-- **Hintergründe:** **Ambient** (wie bei Google TV: weiche Farben aus dem Bild der gewählten App), **Glow**
-  (ein leuchtendes Licht in der App-Farbe), **Himmel** (folgt Tageszeit und Wetter am Wetter-Ort: Dämmerung,
-  Tag, Abendrot, Sternennacht, Regen, Nebel, Schnee), **Fast schwarz** und **Schwarz**. Alle laufen unten in
-  reines Schwarz aus, unter feinem Filmkorn.
+- **Hintergründe:** **Ambient** (wie bei Google TV: Licht in der Farbe der gewählten Kachel, dazu eine
+  zweite Farbe aus ihrem Bild), **Glow** (ein leuchtendes Licht in der App-Farbe), **Himmel** (Tageszeit und
+  Wetter am Wetter-Ort, wie die Wetter-App des iPhones, nur ruhiger: ziehende Wolken, Nebel, Niesel, Regen,
+  Schneeregen, Schnee, Blitze, funkelnde Sterne), **Graphit** (für Fernseher ohne OLED, angelehnt an den
+  klassischen Fire-TV-Hintergrund) und **Schwarz**. Unter feinem Filmkorn.
 - **Zurück-Taste** führt in Menüs eine Ebene höher (z. B. Szenen › Licht), wie bei tvOS.
 - **Sprache:** System (Standard), Deutsch oder English.
 - **Schnell:** Der Hintergrund wird pro Kachelwechsel einmal vorgerechnet, statt bei jedem Bild neu gezeichnet.
@@ -110,7 +111,7 @@ Launcher), mit eigenem Design für OLED-Fernseher.
 | Zurück / Home | zurück zur ersten Favoriten-App |
 | Home lange drücken | Fire-OS-Schnellmenü (unverändert) |
 
-**Optionen:** Sprache (System · Deutsch · English), Hintergrund (Ambient · Glow · Himmel · Fast schwarz · Schwarz), bewegter Hintergrund, Uhr (24 h/12 h),
+**Optionen:** Sprache (System · Deutsch · English), Hintergrund (Ambient · Glow · Himmel · Graphit · Schwarz), bewegter Hintergrund, Uhr (24 h/12 h),
 Wetter-Ort, Ordner, ausgeblendete Apps zurückholen, freier Speicher, Verlauf löschen, Hilfe zu den Pro-Tasten,
 Fire-TV-Einstellungen, Amazon-Startseite öffnen.
 
@@ -185,7 +186,8 @@ data/                     Paketlisten (aus dumbtv, MIT)
 launcher/build.sh         baut die APK mit aapt2/javac/d8 – kein Gradle
 launcher/src/…/Home.java      Startbildschirm, Tasten, Menüs
 launcher/src/…/Tile.java      Kachel: Tiefe, Glühen, Lichtreflex
-launcher/src/…/Ambient.java   Hintergrund: Ambient, Glow, Himmel, Fast schwarz, Schwarz
+launcher/src/…/Ambient.java   Hintergrund: Ambient, Glow, Himmel, Graphit, Schwarz
+launcher/src/…/SkyFx.java     das bewegte Wetter von „Himmel“
 launcher/src/…/Art.java       Banner/Icons laden, Farbe bestimmen, Weichzeichnen
 launcher/src/…/Sheet.java     seitliches Menü-Panel und eigene Tastatur
 launcher/src/…/Glass.java     Milchglas-Hintergrund der Menüs

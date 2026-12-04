@@ -35,6 +35,12 @@ final class Grid extends ViewGroup {
     }
 
     @Override
+    protected void dispatchDraw(android.graphics.Canvas c) {
+        Tile.drawGlows(this, c);                         // the focused card's light, behind all cards
+        super.dispatchDraw(c);
+    }
+
+    @Override
     protected void onLayout(boolean changed, int l, int t, int r, int b) {
         int offset = 0;
         if (center) {

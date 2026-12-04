@@ -8,6 +8,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Rect;
 import android.net.Uri;
@@ -51,7 +52,7 @@ public final class Home extends Activity {
     static volatile boolean inFront;
 
     static final int FAVORITES = 0, RECENTS = 1, ALL = 2, FOLDER = 10;
-    static final String[] BG_NAMES = {"Ambient", "Glow", "Himmel", "Fast schwarz", "Schwarz"};
+    static final String[] BG_NAMES = {"Ambient", "Glow", "Himmel", "Graphit", "Schwarz"};
     static final String[] CLOCK_NAMES = {"System", "24 Stunden", "12 Stunden"};
 
     Apps apps;
@@ -200,6 +201,8 @@ public final class Home extends Activity {
         root.setBackgroundColor(Color.BLACK);
         ambient = new Ambient(this);
         root.addView(ambient, new FrameLayout.LayoutParams(-1, -1));
+        ambient.fx = new SkyFx(this);
+        root.addView(ambient.fx, new FrameLayout.LayoutParams(-1, -1));
 
         // Scrolling is done in focused(): Android's own scroll-to-focus ignores the section title
         // above a card and its name below it.
@@ -360,7 +363,13 @@ public final class Home extends Activity {
         s.setClipChildren(false);
         s.setClipToPadding(false);
         s.setPadding(px(48), px(14), px(48), px(40));
-        LinearLayout r = new LinearLayout(this);
+        LinearLayout r = new LinearLayout(this) {
+            @Override
+            protected void dispatchDraw(Canvas c) {
+                Tile.drawGlows(this, c);                 // the focused card's light, behind all cards
+                super.dispatchDraw(c);
+            }
+        };
         r.setOrientation(LinearLayout.HORIZONTAL);
         r.setClipChildren(false);
         s.addView(r);
@@ -816,8 +825,8 @@ public final class Home extends Activity {
             getWindow().getDecorView().removeCallbacks(relaunch);
             getWindow().getDecorView().postDelayed(relaunch, 700);
         }));
-        rows.add(new Sheet.Row("Hintergrund", () -> BG_NAMES[clamp(apps.prefs.getInt("bg3", 0), BG_NAMES.length)],
-                d -> step("bg3", d, BG_NAMES.length)));
+        rows.add(new Sheet.Row("Hintergrund", () -> BG_NAMES[clamp(apps.prefs.getInt("bg4", 0), BG_NAMES.length)],
+                d -> step("bg4", d, BG_NAMES.length)));
         rows.add(new Sheet.Row("Bewegter Hintergrund", () -> apps.prefs.getBoolean("motion", true) ? "An" : "Aus", d -> {
             apps.prefs.edit().putBoolean("motion", !apps.prefs.getBoolean("motion", true)).apply();
             applyPrefs();
@@ -857,16 +866,23 @@ public final class Home extends Activity {
     }
 
     private void applyPrefs() {
-        if (!apps.prefs.contains("bg3")) {
-            // Earlier looks carry over: gradients become Glow, grey/fog ones Himmel, Spotlight the
-            // nearly black one, Ambient and Schwarz stay.
-            int[] v2 = {Ambient.AMBIENT, Ambient.GLOW, Ambient.DIM, Ambient.GLOW, Ambient.SKY, Ambient.BLACK};
-            int[] v1 = {Ambient.AMBIENT, Ambient.GLOW, Ambient.BLACK, Ambient.SKY, Ambient.SKY, Ambient.SKY};
-            int to = apps.prefs.contains("bg2") ? v2[clamp(apps.prefs.getInt("bg2", 0), v2.length)]
-                    : v1[clamp(apps.prefs.getInt("bg", 0), v1.length)];
-            apps.prefs.edit().putInt("bg3", to).remove("bg2").remove("bg").apply();
+        if (!apps.prefs.contains("bg4")) {
+            // Earlier looks carry over: gradients become Glow, grey ones Graphit, Ambient, Himmel and
+            // Schwarz stay ("Fast schwarz" becomes Schwarz).
+            int to;
+            if (apps.prefs.contains("bg3")) {
+                int[] v3 = {Ambient.AMBIENT, Ambient.GLOW, Ambient.SKY, Ambient.BLACK, Ambient.BLACK};
+                to = v3[clamp(apps.prefs.getInt("bg3", 0), v3.length)];
+            } else if (apps.prefs.contains("bg2")) {
+                int[] v2 = {Ambient.AMBIENT, Ambient.GLOW, Ambient.GLOW, Ambient.GLOW, Ambient.GRAPHITE, Ambient.BLACK};
+                to = v2[clamp(apps.prefs.getInt("bg2", 0), v2.length)];
+            } else {
+                int[] v1 = {Ambient.AMBIENT, Ambient.GLOW, Ambient.BLACK, Ambient.GRAPHITE, Ambient.GRAPHITE, Ambient.GRAPHITE};
+                to = v1[clamp(apps.prefs.getInt("bg", 0), v1.length)];
+            }
+            apps.prefs.edit().putInt("bg4", to).remove("bg3").remove("bg2").remove("bg").apply();
         }
-        ambient.setMode(clamp(apps.prefs.getInt("bg3", 0), BG_NAMES.length));
+        ambient.setMode(clamp(apps.prefs.getInt("bg4", 0), BG_NAMES.length));
         ambient.setMotion(apps.prefs.getBoolean("motion", true));
         int c = clamp(apps.prefs.getInt("clock", 0), 3);
         String h24 = "HH:mm", h12 = "h:mm";

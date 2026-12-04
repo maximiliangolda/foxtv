@@ -86,7 +86,7 @@ final class L {
             "Hintergrund", "Background", "Uhr", "Clock", "Sprache", "Language",
             "Wetter", "Weather", "Ausgeblendet", "Hidden", "Verlauf löschen", "Clear history",
             "Pro-Tasten 1 & 2", "Pro buttons 1 & 2", "Amazon-Startseite", "Amazon home screen",
-            "Ambient", "Ambient", "Glow", "Glow", "Himmel", "Sky", "Fast schwarz", "Near black", "Schwarz", "Black",
+            "Ambient", "Ambient", "Glow", "Glow", "Himmel", "Sky", "Graphit", "Graphite", "Schwarz", "Black",
             "24 Stunden", "24-hour", "12 Stunden", "12-hour",
             "OK zeigt sie wieder", "OK shows it again", "Keine ausgeblendeten Apps", "No hidden apps",
             "Startseite anpassen", "Customize the home screen", "Speicher", "Storage",

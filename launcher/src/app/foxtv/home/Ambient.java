@@ -19,13 +19,14 @@ import java.util.concurrent.Executors;
 /**
  * The background. Pure black underneath, so an OLED panel switches those pixels off. The looks
  * (Home.BG_NAMES):
- *  - AMBIENT: like Google TV, two or three muted colours of the focused app's artwork, lit from
- *    the top corners, calm behind the title;
+ *  - AMBIENT: like Google TV, light in the focused card's colour from the top right, with a
+ *    second colour of its artwork from the top left, calm behind the title;
  *  - GLOW: one luminous light from the top right in the app's colour; towards the dark its hue
  *    turns (gold to amber and ruby, never brown), as painters keep shadows rich;
- *  - SKY: the sky at the weather place, by time of day (dawn, day, dusk, night with a few stars)
- *    and weather (rain, fog, snow), never bright, black below;
- *  - DIM: nearly black, with a breath of light from above in the app's colour;
+ *  - SKY: the sky at the weather place, by time of day (dawn, day, dusk, night with stars) and
+ *    weather; clouds, rain, snow, fog and lightning move in a light layer above it (SkyFx);
+ *  - GRAPHITE: for TVs without OLED, like Fire TV's classic background: a dark, slightly blue
+ *    grey, a little lighter at the top, with a breath of the app's colour from above;
  *  - BLACK: nothing at all.
  * A fine film grain lies over every look, so gradients never look smooth and synthetic and show
  * no banding; it multiplies, so pure black stays pure black.
@@ -35,23 +36,31 @@ import java.util.concurrent.Executors;
  * cross-fading between two when it changes. The grain is one small repeating tile.
  */
 final class Ambient extends View {
-    static final int AMBIENT = 0, GLOW = 1, SKY = 2, DIM = 3, BLACK = 4;
+    static final int AMBIENT = 0, GLOW = 1, SKY = 2, GRAPHITE = 3, BLACK = 4;
     private static final float SCALE = 1 / 3f;
     private static final ExecutorService PAINTER = Executors.newSingleThreadExecutor();
 
     private int mode = AMBIENT;
-    /** The sky's state: phase of the day (Hue.sunPhase) * 10 + weather (0 clear, 1 overcast, 2 fog, 3 rain, 4 snow). */
+    /** The sky's state, see SkyFx.state: phase of the day, weather and its strength. */
     private int sky = -1;
+    /** The moving weather above the sky (clouds, rain, snow, fog, lightning). */
+    SkyFx fx;
 
     /** Reads the time of day and the weather at the weather place; repaints the sky when it changed. */
     void refreshSky() {
         android.content.SharedPreferences p = getContext().getSharedPreferences("foxtv", Context.MODE_PRIVATE);
-        int code = p.getInt("w.code", 0), k = Weather.kind(code);
-        int weather = k == 3 || k == 5 ? 3 : k == 4 ? 4 : k == 2 ? 2 : code == 3 ? 1 : 0;
-        int next = Hue.sunPhase(p) * 10 + weather;
+        int next = SkyFx.state(Hue.sunPhase(p), p.getInt("w.code", 0));
+        // Debug builds only: "sky.test" shows a given state, to look at every weather.
+        if ((getContext().getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+                && p.contains("sky.test")) next = p.getInt("sky.test", next);
         if (next == sky) return;
         sky = next;
         if (mode == SKY) render(true);
+        updateFx();
+    }
+
+    private void updateFx() {
+        if (fx != null) fx.show(mode == SKY ? sky : -1, live);
     }
     private Bitmap art;
     private int color;
@@ -108,11 +117,13 @@ final class Ambient extends View {
         setScaleY(1.12f);
         removeCallbacks(tick);
         if (live) post(tick);
+        updateFx();
     }
 
     void setMode(int m) {
         if (m == mode) return;
         mode = m;
+        if (mode == SKY && sky < 0) refreshSky();
         live(Home.inFront);                                 // moves only while the home screen is in front
         render(false);
     }
@@ -254,11 +265,12 @@ final class Ambient extends View {
         if (mode == AMBIENT) ambient(c, p, w, h, art, color);
         else if (mode == GLOW) glow(c, p, w, h, color);
         else if (mode == SKY) sky(c, p, w, h, sky);
-        else if (mode == DIM) {
-            float[] hsv = new float[3];
-            Color.colorToHSV(color, hsv);
-            int tint = color == 0 ? 0xFFDFE8FF : hsv(hsv[0], Math.min(hsv[1], 0.55f), 1f);
-            blob(c, p, w, h, 0.5f, -0.25f, 0.9f * G, 0.55f * G, scale(tint, color == 0 ? 0.10f : 0.16f));
+        else if (mode == GRAPHITE) {
+            p.setShader(new LinearGradient(0, 0, 0, h, new int[] {0xFF2B3038, 0xFF1F2329, 0xFF181B20},
+                    new float[] {0f, 0.45f, 1f}, Shader.TileMode.CLAMP));
+            c.drawRect(0, 0, w, h, p);
+            p.setShader(null);
+            if (color != 0) blob(c, p, w, h, 0.7f, -0.15f, 0.8f * G, 0.5f * G, scale(mute(color, 0.6f, 0.8f), 0.16f));
         }
         p.setShader(null);
         return out;
@@ -272,20 +284,37 @@ final class Ambient extends View {
     private static void ambient(Canvas c, Paint p, int w, int h, Bitmap art, int color) {
         int[] pal = palette(art, color);
         if (pal == null) return;
-        blob(c, p, w, h, 0.95f, -0.10f, 0.85f * G, 0.75f * G, scale(mute(pal[0], 0.6f, 0.55f), 0.62f));
-        blob(c, p, w, h, 0.05f, -0.05f, 0.55f * G, 0.55f * G, scale(mute(pal[1], 0.6f, 0.55f), 0.42f));
-        blob(c, p, w, h, 0.55f, 0.25f, 0.45f * G, 0.25f * G, scale(mute(pal[2], 0.7f, 0.6f), 0.16f));
-        // Calmer behind the title on the left, black below.
-        p.setShader(new LinearGradient(0, 0, w * 0.62f, 0, 0x73000000, 0, Shader.TileMode.CLAMP));
+        // A colourless card (white, grey) gets only a soft, quiet light, no grey fog.
+        float[] hsv = new float[3];
+        Color.colorToHSV(pal[0], hsv);
+        float k = hsv[1] < 0.2f ? 0.4f : 1f;
+        // The card's own colour leads (the same light as its glow), the artwork adds a second.
+        blob(c, p, w, h, 0.92f, -0.12f, 0.9f * G, 0.8f * G, scale(mute(pal[0], 0.85f, 0.9f), 0.95f * k));
+        blob(c, p, w, h, 0.06f, -0.08f, 0.6f * G, 0.6f * G, scale(mute(pal[1], 0.8f, 0.85f), 0.62f * k));
+        blob(c, p, w, h, 0.5f, 0.22f, 0.5f * G, 0.28f * G, scale(mute(pal[2], 0.8f, 0.85f), 0.28f * k));
+        // A little calmer behind the title on the left, black below.
+        p.setShader(new LinearGradient(0, 0, w * 0.55f, 0, 0x4D000000, 0, Shader.TileMode.CLAMP));
         c.drawRect(0, 0, w, h, p);
-        fadeDown(c, p, w, h, 0.12f, 0.92f);
+        fadeDown(c, p, w, h, 0.2f, 0.95f);
     }
 
     /**
-     * Two or three colours of the artwork: its two strongest hues (grey and near-black left out)
-     * and a vivid third. Without artwork, the app's colour and two neighbours.
+     * Three colours: the card's own colour first, then the artwork's strongest hue that differs
+     * from it (grey and near-black left out), else a neighbouring hue, and a third close by.
      */
     private static int[] palette(Bitmap art, int color) {
+        if (color != 0) {
+            float[] own = new float[3];
+            Color.colorToHSV(color, own);
+            // Warm colours pair with a rosé (gold and rose, like a sunset), never a darkened orange,
+            // which turns brown.
+            int second = own[0] >= 15 && own[0] <= 80 ? turn(color, -60) : turn(color, -35);
+            if (art != null) {
+                int other = otherHue(art, color);
+                if (other != 0) second = other;
+            }
+            return new int[] {color, second, turn(color, 22)};
+        }
         if (art != null) {
             int aw = art.getWidth(), ah = art.getHeight();
             int[] px = new int[aw * ah];
@@ -320,6 +349,34 @@ final class Ambient extends View {
         }
         if (color == 0) return null;
         return new int[] {color, turn(color, -35), turn(color, 20)};
+    }
+
+    /** The artwork's strongest hue at least 40° away from 'color'; 0 when there is none. */
+    private static int otherHue(Bitmap art, int color) {
+        float[] own = new float[3], hsv = new float[3];
+        Color.colorToHSV(color, own);
+        int aw = art.getWidth(), ah = art.getHeight();
+        int[] px = new int[aw * ah];
+        art.getPixels(px, 0, aw, 0, 0, aw, ah);
+        float[] weight = new float[12], r = new float[12], g = new float[12], b = new float[12];
+        float total = 0;
+        for (int v : px) {
+            Color.colorToHSV(v, hsv);
+            if (hsv[1] < 0.25f || hsv[2] < 0.15f) continue;
+            float d = Math.abs(hsv[0] - own[0]);
+            if (Math.min(d, 360 - d) < 40) continue;
+            int bin = (int) (hsv[0] / 30) % 12;
+            float k = hsv[1] * hsv[2];
+            weight[bin] += k;
+            total += k;
+            r[bin] += k * Color.red(v);
+            g[bin] += k * Color.green(v);
+            b[bin] += k * Color.blue(v);
+        }
+        int best = 0;
+        for (int i = 1; i < 12; i++) if (weight[i] > weight[best]) best = i;
+        if (weight[best] < aw * ah * 0.04f) return 0;                // only a speck of it
+        return Color.rgb(Math.round(r[best] / weight[best]), Math.round(g[best] / weight[best]), Math.round(b[best] / weight[best]));
     }
 
     private static int turn(int color, float degrees) {
@@ -383,42 +440,42 @@ final class Ambient extends View {
 
     // ---------------------------------------------------------------- Himmel
 
-    private static final float[] STOPS5 = {0f, 0.22f, 0.40f, 0.62f, 0.85f};
-
-    /** The sky for a state of Hue.sunPhase * 10 + weather (see refreshSky). */
+    /** The sky for a SkyFx.state: the colours of the hour, greyed by clouds; the weather moves in SkyFx. */
     private static void sky(Canvas c, Paint p, int w, int h, int state) {
-        int phase = Math.max(0, state) / 10, weather = Math.max(0, state) % 10;
+        int phase = SkyFx.phase(Math.max(0, state)), cond = SkyFx.cond(Math.max(0, state));
+        int strong = SkyFx.strength(Math.max(0, state));
+        boolean open = cond == SkyFx.CLEAR || cond == SkyFx.PARTLY;
         int[] colors;
-        float[] at;
+        float[] at = {0f, 0.3f, 0.5f, 0.7f, 0.9f};
         float strength;
-        if (phase == 0) {                                                   // night
-            colors = new int[] {0xFF040816, 0xFF0B1630, 0xFF132443, 0xFF060A14, 0xFF000000};
-            at = new float[] {0f, 0.3f, 0.5f, 0.7f, 0.9f};
-            strength = weather == 0 ? 1f : 0.75f;
-        } else if (weather == 3) {                                          // rain
-            colors = new int[] {0xFF151C24, 0xFF26323E, 0xFF2F3B47, 0xFF0E1216, 0xFF000000};
-            at = new float[] {0f, 0.3f, 0.5f, 0.7f, 0.9f};
-            strength = phase == 2 ? 1f : 0.8f;
-        } else if (weather == 4) {                                          // snow
-            colors = new int[] {0xFF2A3340, 0xFF4A5666, 0xFF66727F, 0xFF1A1E24, 0xFF000000};
-            at = new float[] {0f, 0.3f, 0.5f, 0.7f, 0.9f};
-            strength = phase == 2 ? 0.8f : 0.65f;
-        } else if (weather == 2 || weather == 1) {                          // fog, overcast
-            colors = new int[] {0xFF22272C, 0xFF3A4046, 0xFF4A5056, 0xFF15181B, 0xFF000000};
-            at = new float[] {0f, 0.3f, 0.5f, 0.7f, 0.9f};
-            strength = phase == 2 ? 0.85f : 0.7f;
-        } else if (phase == 1) {                                            // dawn
-            colors = new int[] {0xFF14203D, 0xFF3C3F6A, 0xFFC9785A, 0xFF2A1A1E, 0xFF000000};
-            at = STOPS5;
-            strength = 0.75f;
-        } else if (phase == 3) {                                            // dusk
-            colors = new int[] {0xFF1E1838, 0xFF4A2A5A, 0xFFB3456A, 0xFFF09A40, 0xFF2A1310, 0xFF000000};
-            at = new float[] {0f, 0.2f, 0.36f, 0.46f, 0.6f, 0.85f};
-            strength = 0.72f;
-        } else {                                                            // day
-            colors = new int[] {0xFF1D4F8F, 0xFF4F86BF, 0xFF8FB5D6, 0xFF1B2A38, 0xFF000000};
-            at = new float[] {0f, 0.30f, 0.48f, 0.66f, 0.88f};
-            strength = 0.55f;
+        if (open) {
+            if (phase == 0) {                                               // night
+                colors = new int[] {0xFF040816, 0xFF0B1630, 0xFF132443, 0xFF060A14, 0xFF000000};
+                strength = 1f;
+            } else if (phase == 1) {                                        // dawn
+                colors = new int[] {0xFF14203D, 0xFF3C3F6A, 0xFFC9785A, 0xFF2A1A1E, 0xFF000000};
+                at = new float[] {0f, 0.22f, 0.40f, 0.62f, 0.85f};
+                strength = 0.75f;
+            } else if (phase == 3) {                                        // dusk
+                colors = new int[] {0xFF1E1838, 0xFF4A2A5A, 0xFFB3456A, 0xFFF09A40, 0xFF2A1310, 0xFF000000};
+                at = new float[] {0f, 0.2f, 0.36f, 0.46f, 0.6f, 0.85f};
+                strength = 0.72f;
+            } else {                                                        // day
+                colors = new int[] {0xFF1D4F8F, 0xFF4F86BF, 0xFF8FB5D6, 0xFF1B2A38, 0xFF000000};
+                at = new float[] {0f, 0.30f, 0.48f, 0.66f, 0.88f};
+                strength = 0.55f;
+            }
+            if (cond == SkyFx.PARTLY) strength *= 0.85f;
+        } else {
+            // Overcast: grey with the hour's tint, darker the worse the weather.
+            if (phase == 0) colors = new int[] {0xFF0A0D14, 0xFF151B26, 0xFF1C2330, 0xFF080A0E, 0xFF000000};
+            else if (phase == 2) colors = new int[] {0xFF2A3440, 0xFF46525F, 0xFF56626E, 0xFF1A2026, 0xFF000000};
+            else colors = new int[] {0xFF2A2630, 0xFF4A4250, 0xFF5E525A, 0xFF1E1A1E, 0xFF000000};
+            if (cond == SkyFx.SNOW && phase != 0) colors = new int[] {0xFF2E3744, 0xFF4E5A6A, 0xFF6A7684, 0xFF1C2026, 0xFF000000};
+            strength = phase == 2 ? 0.62f : phase == 0 ? 1f : 0.7f;
+            if (cond == SkyFx.FOG) strength *= 0.95f;
+            if (cond >= SkyFx.DRIZZLE) strength *= 0.9f - 0.07f * strong;
+            if (cond == SkyFx.THUNDER) strength *= 0.8f;
         }
         p.setShader(new LinearGradient(0, 0, 0, h, colors, at, Shader.TileMode.CLAMP));
         c.drawRect(0, 0, w, h, p);
@@ -427,16 +484,16 @@ final class Ambient extends View {
             p.setColor(Tile.withAlpha(Color.BLACK, Math.round(255 * (1 - strength))));
             c.drawRect(0, 0, w, h, p);
         }
-        boolean clear = weather == 0;
+        float sun = cond == SkyFx.CLEAR ? 1f : cond == SkyFx.PARTLY ? 0.6f : 0f;
         if (phase == 0) {
-            if (clear) stars(c, p, w, h);
-            blob(c, p, w, h, 0.8f, 0.12f, 0.18f * G, 0.18f * G, scale(0xFF9FB6FF, 0.10f));
-        } else if (clear && phase == 1) {
-            blob(c, p, w, h, 0.25f, 0.42f, 0.35f * G, 0.18f * G, scale(0xFFFFB07A, 0.35f));
-        } else if (clear && phase == 3) {
-            blob(c, p, w, h, 0.72f, 0.46f, 0.30f * G, 0.14f * G, scale(0xFFFFC070, 0.40f));
-        } else if (clear) {
-            blob(c, p, w, h, 0.78f, 0.05f, 0.35f * G, 0.30f * G, scale(0xFFFFF4D6, 0.18f));
+            if (open) stars(c, p, w, h);
+            blob(c, p, w, h, 0.8f, 0.12f, 0.18f * G, 0.18f * G, scale(0xFF9FB6FF, open ? 0.10f : 0.04f));
+        } else if (sun > 0 && phase == 1) {
+            blob(c, p, w, h, 0.25f, 0.42f, 0.35f * G, 0.18f * G, scale(0xFFFFB07A, 0.35f * sun));
+        } else if (sun > 0 && phase == 3) {
+            blob(c, p, w, h, 0.72f, 0.46f, 0.30f * G, 0.14f * G, scale(0xFFFFC070, 0.40f * sun));
+        } else if (sun > 0) {
+            blob(c, p, w, h, 0.78f, 0.05f, 0.35f * G, 0.30f * G, scale(0xFFFFF4D6, 0.18f * sun));
         }
     }
 

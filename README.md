@@ -90,10 +90,11 @@ English: Options › Language. On a Fire TV you see your own apps with their ban
 - **Help for the Pro buttons 1 & 2** in the options.
 - **App search** (magnifier at the top): type a name, start the app. Films and series still via the
   microphone button.
-- **Backgrounds:** **Ambient** (like Google TV: soft colours of the selected app's artwork), **Glow**
-  (one luminous light in the app's colour), **Sky** (follows time of day and weather at your weather
-  place: dawn, day, dusk, starry night, rain, fog, snow), **Near black** and **Black**. All fade to pure
-  black at the bottom, under a fine film grain.
+- **Backgrounds:** **Ambient** (like Google TV: light in the selected card's colour, with a second
+  colour from its artwork), **Glow** (one luminous light in the app's colour), **Sky** (time of day and
+  weather at your weather place, like the iPhone Weather app but quieter: drifting clouds, fog, drizzle,
+  rain, sleet, snow, lightning, twinkling stars), **Graphite** (for TVs without OLED, like Fire TV's
+  classic background) and **Black**. Under a fine film grain.
 - **Back button** goes up one level in menus (e.g. Scenes › Lights), as on tvOS.
 - **Language:** System (default), Deutsch or English.
 - **Fast:** the background is painted once per tile change instead of on every frame.
@@ -113,7 +114,7 @@ English: Options › Language. On a Fire TV you see your own apps with their ban
 | Back / Home | back to the first favorite |
 | Hold Home | Fire OS quick menu (unchanged) |
 
-**Options:** Language (System · Deutsch · English), Background (Ambient · Glow · Sky · Near black · Black), moving background, Clock (24 h/12 h), weather place, folders, bring back hidden apps, free storage,
+**Options:** Language (System · Deutsch · English), Background (Ambient · Glow · Sky · Graphite · Black), moving background, Clock (24 h/12 h), weather place, folders, bring back hidden apps, free storage,
 clear history, help for the Pro buttons, Fire TV settings, open Amazon's home screen.
 
 You assign the two free buttons of the Pro remote to your favorite apps in the Fire TV settings
@@ -192,7 +193,8 @@ data/                     package lists (from dumbtv, MIT)
 launcher/build.sh         builds the APK with aapt2/javac/d8 – no Gradle
 launcher/src/…/Home.java      home screen, keys, menus
 launcher/src/…/Tile.java      card: depth, glow, sheen
-launcher/src/…/Ambient.java   background: Ambient, Glow, Sky, Near black, Black
+launcher/src/…/Ambient.java   background: Ambient, Glow, Sky, Graphite, Black
+launcher/src/…/SkyFx.java     the moving weather of "Sky"
 launcher/src/…/Art.java       load banners/icons, find their color, blur
 launcher/src/…/Sheet.java     side menu panel and FoxTV's own keyboard
 launcher/src/…/Glass.java     frosted-glass background of the menus
