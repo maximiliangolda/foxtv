@@ -189,9 +189,25 @@ final class Tile extends View {
         cardShader = null;
         shaded = null;
         edgeShader = new LinearGradient(0, 0, 0, home.dp(9), 0xFFFFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP);
+        shadeShader = new LinearGradient(0, h, 0, h - home.dp(9), 0xFF000000, 0x00000000, Shader.TileMode.CLAMP);
     }
 
-    private LinearGradient edgeShader;
+    private LinearGradient edgeShader, shadeShader;
+    /** Light banners (white cards): light on white is invisible, so they get a shade below instead. */
+    private Bitmap brightFor;
+    private boolean bright;
+
+    private boolean bright() {
+        if (app.art != brightFor) {
+            brightFor = app.art;
+            bright = false;
+            if (app.art != null && app.banner) {
+                int c = Bitmap.createScaledBitmap(app.art, 1, 1, true).getPixel(0, 0);
+                bright = (0.2126 * Color.red(c) + 0.7152 * Color.green(c) + 0.0722 * Color.blue(c)) / 255 > 0.7;
+            }
+        }
+        return bright;
+    }
     private final Paint edge = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint shadowPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
     private int shadowFor;
@@ -228,14 +244,17 @@ final class Tile extends View {
 
         // A fine light along the top edge, like glass in grazing light; brighter when focused.
         if (edgeShader != null) {
+            boolean light = bright();
             edge.setStyle(Paint.Style.STROKE);
             edge.setStrokeWidth(home.dp(0.75f));
-            edge.setShader(edgeShader);
-            edge.setAlpha(Math.round(255 * (0.08f + 0.12f * Math.min(1, focus))));
+            edge.setShader(light ? shadeShader : edgeShader);
+            edge.setAlpha(Math.round(255 * (light ? 0.10f + 0.10f * Math.min(1, focus)
+                    : 0.08f + 0.12f * Math.min(1, focus))));
             tmp.set(rect);
             tmp.inset(home.dp(0.5f), home.dp(0.5f));
             c.save();
-            c.clipRect(0, 0, w, home.dp(9));
+            if (light) c.clipRect(0, h - home.dp(9), w, h);
+            else c.clipRect(0, 0, w, home.dp(9));
             c.drawRoundRect(tmp, radius, radius, edge);
             c.restore();
         }
