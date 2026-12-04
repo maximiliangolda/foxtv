@@ -90,7 +90,7 @@ Launcher), mit eigenem Design für OLED-Fernseher.
 - **Hintergründe:** **Ambient** (wie bei Google TV: Licht in der Farbe der gewählten Kachel, dazu eine
   zweite Farbe aus ihrem Bild), **Glow** (ein leuchtendes Licht in der App-Farbe), **Himmel** (Tageszeit und
   Wetter am Wetter-Ort, wie die Wetter-App des iPhones, nur ruhiger: ziehende Wolken, Nebel, Niesel, Regen,
-  Schneeregen, Schnee, Blitze, funkelnde Sterne), **Graphit** (für Fernseher ohne OLED, angelehnt an den
+  Schnee, Blitze, funkelnde Sterne), **Graphit** (für Fernseher ohne OLED, angelehnt an den
   klassischen Fire-TV-Hintergrund) und **Schwarz**. Unter feinem Filmkorn.
 - **Zurück-Taste** führt in Menüs eine Ebene höher (z. B. Szenen › Licht), wie bei tvOS.
 - **Sprache:** System (Standard), Deutsch oder English.

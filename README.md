@@ -93,7 +93,7 @@ English: Options › Language. On a Fire TV you see your own apps with their ban
 - **Backgrounds:** **Ambient** (like Google TV: light in the selected card's colour, with a second
   colour from its artwork), **Glow** (one luminous light in the app's colour), **Sky** (time of day and
   weather at your weather place, like the iPhone Weather app but quieter: drifting clouds, fog, drizzle,
-  rain, sleet, snow, lightning, twinkling stars), **Graphite** (for TVs without OLED, like Fire TV's
+  rain, snow, lightning, twinkling stars), **Graphite** (for TVs without OLED, like Fire TV's
   classic background) and **Black**. Under a fine film grain.
 - **Back button** goes up one level in menus (e.g. Scenes › Lights), as on tvOS.
 - **Language:** System (default), Deutsch or English.

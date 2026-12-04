@@ -15,7 +15,7 @@ import java.util.Random;
 
 /**
  * The weather of the "Himmel" background, like the Weather app on an iPhone but quieter: clouds
- * that drift, fog that wanders, drizzle, rain, sleet and snow that fall, lightning that flickers
+ * that drift, fog that wanders, drizzle, rain and snow that fall, lightning that flickers
  * now and then, and stars that twinkle on a clear night. It lies above the painted sky (Ambient)
  * and below everything else, and fades out towards the cards, so it never gets in the way.
  *
@@ -26,7 +26,7 @@ import java.util.Random;
  * it shows one still picture.
  */
 final class SkyFx extends View {
-    static final int CLEAR = 0, PARTLY = 1, CLOUDY = 2, FOG = 3, DRIZZLE = 4, RAIN = 5, SLEET = 6, SNOW = 7, THUNDER = 8;
+    static final int CLEAR = 0, PARTLY = 1, CLOUDY = 2, FOG = 3, DRIZZLE = 4, RAIN = 5, SNOW = 7, THUNDER = 8;
 
     /** One number for the sky: phase of the day (Hue.sunPhase) * 100 + condition * 10 + strength (0–2). */
     static int state(int phase, int wmo) {
@@ -35,11 +35,11 @@ final class SkyFx extends View {
         else if (wmo <= 2) cond = PARTLY;
         else if (wmo == 3) cond = CLOUDY;
         else if (wmo == 45 || wmo == 48) cond = FOG;
-        else if (wmo >= 51 && wmo <= 55) cond = DRIZZLE;
-        else if (wmo == 56 || wmo == 57 || wmo == 66 || wmo == 67) cond = SLEET;
+        // Freezing drizzle and freezing rain (56, 57, 66, 67) fall as liquid and freeze on the ground.
+        else if (wmo >= 51 && wmo <= 57) cond = DRIZZLE;
         else if ((wmo >= 71 && wmo <= 77) || wmo == 85 || wmo == 86) cond = SNOW;
         else if (wmo >= 95) cond = THUNDER;
-        else cond = RAIN;                                            // 61–65, 80–82
+        else cond = RAIN;                                            // 61–67, 80–82
         switch (wmo) {
             case 51: case 56: case 61: case 66: case 71: case 77: case 80: case 85: strength = 0; break;
             case 55: case 57: case 65: case 67: case 75: case 82: case 86: case 96: case 99: strength = 2; break;
@@ -161,7 +161,6 @@ final class SkyFx extends View {
         if (c == DRIZZLE) n = 40 + 15 * s;
         else if (c == RAIN || c == THUNDER) n = 50 + 35 * s;
         else if (c == SNOW) n = 40 + 25 * s;
-        else if (c == SLEET) n = 55 + 20 * s;
         if (n > 0) {
             x = new float[n];
             y = new float[n];
@@ -169,7 +168,7 @@ final class SkyFx extends View {
             size = new float[n];
             kind = new int[n];
             for (int i = 0; i < n; i++) {
-                kind[i] = c == SNOW || (c == SLEET && i % 2 == 0) ? 1 : 0;
+                kind[i] = c == SNOW ? 1 : 0;
                 spawn(i, w, h, true);
             }
         }

@@ -81,7 +81,7 @@ final class Ambient extends View {
 
     /**
      * The finished background drifts very slowly, as if light moved in the room. Only the view's
-     * position and brightness change (properties the graphics chip applies, nothing is drawn
+     * position changes (properties the graphics chip applies, nothing is drawn
      * again), 20 times a second, and only while the home screen is in front and the background is not plain black.
      */
     private boolean live, motion = true;
@@ -92,7 +92,6 @@ final class Ambient extends View {
         if (!on) {
             setTranslationX(0);
             setTranslationY(0);
-            setAlpha(1);
         }
         live(Home.inFront);
     }
@@ -101,20 +100,20 @@ final class Ambient extends View {
         @Override
         public void run() {
             if (!live) return;
-            // Slow, unrelated waves (about 30, 43 and 23 s): the light drifts and breathes and
-            // never repeats visibly.
+            // Two slow, unrelated waves (about 34 and 47 s): the light drifts and never repeats
+            // visibly. Only the position changes, never the brightness: a changing alpha would
+            // let the old and new picture add up while they cross-fade.
             double s = (android.os.SystemClock.uptimeMillis() - born) / 1000.0;
-            setTranslationX((float) Math.sin(s * 2 * Math.PI / 30) * getWidth() * 0.05f);
-            setTranslationY((float) Math.cos(s * 2 * Math.PI / 43) * getHeight() * 0.035f);
-            setAlpha(0.88f + 0.12f * (float) (0.5 + 0.5 * Math.sin(s * 2 * Math.PI / 23)));
+            setTranslationX((float) Math.sin(s * 2 * Math.PI / 34) * getWidth() * 0.028f);
+            setTranslationY((float) Math.cos(s * 2 * Math.PI / 47) * getHeight() * 0.02f);
             postDelayed(this, 50);
         }
     };
 
     void live(boolean on) {
         live = on && motion && mode != BLACK;
-        setScaleX(1.12f);                                    // larger, so no edge shows while it drifts
-        setScaleY(1.12f);
+        setScaleX(1.07f);                                    // larger, so no edge shows while it drifts
+        setScaleY(1.07f);
         removeCallbacks(tick);
         if (live) post(tick);
         updateFx();

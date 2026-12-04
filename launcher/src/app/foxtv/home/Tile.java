@@ -334,7 +334,7 @@ final class Tile extends View {
         Canvas c = new Canvas(b);
         c.scale(q, q);
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        p.setColor(withAlpha(color, 150));
+        p.setColor(withAlpha(color, 105));
         p.setMaskFilter(new BlurMaskFilter(r * 0.9f, BlurMaskFilter.Blur.NORMAL));
         c.drawRoundRect(new RectF(r, r, r + w, r + h), radius, radius, p);
         haloBmp = b;
