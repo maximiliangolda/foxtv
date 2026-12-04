@@ -6,15 +6,15 @@ Werbung, Tracking und Telemetrie abschaltet. Kein Root, alles umkehrbar.
 Gebaut aus den Ideen von [dumbtv](https://github.com/humblemuzzu/dumbtv) (Debloat-Listen,
 HOME-Übernahme, Bau ohne Gradle) und
 [cleanyourtv-firetv](https://github.com/GaneshVarma1/cleanyourtv-firetv) (Apple-TV-artiger
-Launcher, Uhr-Bildschirmschoner), mit eigenem Design für OLED-Fernseher.
+Launcher), mit eigenem Design für OLED-Fernseher.
 
 | Start | Zuletzt verwendet | Ordner & alle Apps |
 |---|---|---|
 | ![Start](docs/screenshots/1-start.png) | ![Zuletzt](docs/screenshots/2-zuletzt-verwendet.png) | ![Alle Apps](docs/screenshots/3-alle-apps.png) |
 | **App-Menü (☰)** | **Optionen** | **Licht (Philips Hue)** |
 | ![Menü](docs/screenshots/4-app-menue.png) | ![Optionen](docs/screenshots/5-optionen.png) | ![Licht](docs/screenshots/6-licht.png) |
-| **Streamen** | **Suche** | **OLED-Bildschirmschoner** |
-| ![Streamen](docs/screenshots/7-streamen.png) | ![Suche](docs/screenshots/8-suche.png) | ![Uhr](docs/screenshots/9-oled-bildschirmschoner.png) |
+| **Streamen** | **Suche** | **Wetter-Vorschau** |
+| ![Streamen](docs/screenshots/7-streamen.png) | ![Suche](docs/screenshots/8-suche.png) | ![Wetter](docs/screenshots/9-wetter.png) |
 
 *(Screenshots aus dem Android-TV-Emulator mit Platzhalter-Apps; auf dem Fire TV stehen dort deine Apps mit ihren Bannern, Datum und Zeitangaben auf Deutsch.)*
 
@@ -44,9 +44,8 @@ Launcher, Uhr-Bildschirmschoner), mit eigenem Design für OLED-Fernseher.
 - **Schwebende Menüs** (☰ und Optionen) wie bei tvOS: eine Milchglas-Karte rechts mit Abstand zum Rand
   (die Startseite scheint unscharf durch), ein weißes Auswahlfeld gleitet von Zeile zu Zeile; geht eine
   Liste weiter, läuft sie unten weich aus.
-- **Bildschirmschoner:** Amazons Bildschirmschoner bzw. **Ambient-Modus** (Fotos, Widgets auf dem 4K Max)
-  bleibt standardmäßig erhalten – FoxTV und `debloat` fassen ihn nicht an. Optional gibt es eine
-  OLED-Uhr (gedimmt, wandert jede Minute gegen Einbrennen).
+- **Bildschirmschoner:** der von Fire TV bzw. der **Ambient-Modus** (Fotos, Widgets auf dem 4K Max) –
+  FoxTV und `debloat` fassen ihn nicht an. Einstellen: Fire-TV-Einstellungen › Display & Audio.
 
 ### Funktionen
 
@@ -120,7 +119,7 @@ Oder einzeln:
 
 | Befehl | Was passiert |
 |---|---|
-| `./foxtv.sh install` | FoxTV bauen und installieren, HOME-Taste übernehmen; fragt, ob Amazons Bildschirmschoner bleibt (Standard) oder die OLED-Uhr kommt |
+| `./foxtv.sh install` | FoxTV bauen und installieren, HOME-Taste übernehmen |
 | `./foxtv.sh debloat` | ~40 Amazon-Pakete für Werbung, Tracking (ACR), Telemetrie, Experimente deaktivieren |
 | `./foxtv.sh privacy` | Werbe-ID/Nutzungsdaten aus, geschützte Amazon-Dienste im Hintergrund sperren, optional **Private DNS** |
 | `./foxtv.sh update` | neue FoxTV-Version einspielen – Favoriten, Ordner, Hue, Wetter bleiben |
@@ -170,7 +169,6 @@ launcher/src/…/Sheet.java     seitliches Menü-Panel
 launcher/src/…/Chip.java      Knöpfe oben (Icon → Pille mit Text)
 launcher/src/…/Ui.java        Schrift (assets/fonts, Inter, OFL)
 launcher/src/…/Guard.java     HOME-Übernahme (Port aus dumbtv)
-launcher/src/…/ClockDream.java OLED-Bildschirmschoner
 launcher/src/…/Hue.java       Philips Hue: Koppeln, Räume, Szenen, Kino-Automatik
 launcher/src/…/Weather.java   Wetter (Open-Meteo) und seine Symbole
 launcher/src/…/Net.java       der einzige Netzwerk-Code (Hue Bridge, Open-Meteo)

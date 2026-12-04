@@ -3,7 +3,7 @@
 #
 #   ./foxtv.sh connect <IP>   mit dem Fire TV verbinden (ADB über WLAN)
 #   ./foxtv.sh all            install + debloat + privacy, fragt vor jedem Schritt
-#   ./foxtv.sh install        FoxTV bauen/installieren, HOME-Taste übernehmen, OLED-Bildschirmschoner
+#   ./foxtv.sh install        FoxTV bauen/installieren, HOME-Taste übernehmen
 #   ./foxtv.sh debloat        Werbung, Tracking und Telemetrie von Amazon abschalten
 #   ./foxtv.sh privacy        Datenschutz-Einstellungen, geschützte Dienste bremsen, Private DNS
 #   ./foxtv.sh update         neue FoxTV-Version bauen und einspielen (Einstellungen bleiben)
@@ -17,7 +17,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")"
 
 PKG=app.foxtv.home
 GUARD=$PKG/$PKG.Guard
-DREAM=$PKG/$PKG.ClockDream
+DREAM=$PKG/$PKG.ClockDream          # frühere FoxTV-Uhr (entfernt), nur noch zum Zurücksetzen
 APK=launcher/build/foxtv-home.apk
 AMAZON_DREAM=com.amazon.ftv.screensaver/.app.services.ScreensaverService
 
@@ -152,14 +152,7 @@ cmd_install() {
   # App-Größen im App-Menü (☰): Android nennt sie nur mit Nutzungszugriff.
   sh_ appops set $PKG GET_USAGE_STATS allow >/dev/null 2>&1 || true
 
-  # Amazon's screensaver (photos, Ambient Experience on the 4K Max) stays unless asked otherwise.
-  if ask_no "Bildschirmschoner auf die FoxTV OLED-Uhr umstellen? (Nein = Amazons Ambient/Fotos bleibt)"; then
-    remember_setting secure screensaver_components
-    sh_ settings put secure screensaver_components "$DREAM" >/dev/null
-    row "Bildschirmschoner" "FoxTV Uhr"
-  else
-    row "Bildschirmschoner" "Amazon (unverändert)"
-  fi
+  # Der Bildschirmschoner bleibt der von Fire TV (Ambient Experience, Fotos).
   sh_ input keyevent KEYCODE_WAKEUP >/dev/null 2>&1 || true
   sh_ am start -n "$PKG/.Home" >/dev/null 2>&1 || true
   info "Fertig. Drück HOME auf der Fernbedienung."
@@ -261,6 +254,11 @@ cmd_update() {
         --es key "$k" --es value false >/dev/null 2>&1 || true
     done
     row "AirPlay" "nur auf Abruf über Streamen"
+  fi
+  # Die frühere FoxTV-Uhr gibt es nicht mehr: war sie eingestellt, kommt Amazons zurück.
+  if [[ $(sh_ settings get secure screensaver_components 2>/dev/null) == "$DREAM" ]]; then
+    sh_ settings put secure screensaver_components "$AMAZON_DREAM" >/dev/null 2>&1 || true
+    row "Bildschirmschoner" "wieder der von Fire TV"
   fi
   sh_ am start -n "$PKG/.Home" >/dev/null 2>&1 || true
   info "Fertig. Favoriten, Ordner, Hue und Wetter bleiben erhalten."
