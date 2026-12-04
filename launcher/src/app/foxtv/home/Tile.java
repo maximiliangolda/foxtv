@@ -31,6 +31,8 @@ final class Tile extends View {
     final App app;
     /** Which section the card sits in, so focus can come back to the same one. */
     final int section;
+    /** The direction the focus came from (View.FOCUS_*), for the title's slide in Home. */
+    int arrivedFrom;
     private final Home home;
     private final float radius, scaleUp;
     private float focus, sheen = -1;
@@ -150,6 +152,7 @@ final class Tile extends View {
                 invalidate();
             });
             sheenAnim.start();
+            arrivedFrom = direction;
             home.focused(this);
         }
     }
@@ -185,7 +188,13 @@ final class Tile extends View {
                 Shader.TileMode.CLAMP);
         cardShader = null;
         shaded = null;
+        edgeShader = new LinearGradient(0, 0, 0, home.dp(16), 0xFFFFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP);
     }
+
+    private LinearGradient edgeShader;
+    private final Paint edge = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint shadowPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
+    private int shadowFor;
 
     @Override
     protected void onDraw(Canvas c) {
@@ -198,6 +207,17 @@ final class Tile extends View {
         if (focus > 0.01f) {
             Bitmap halo = halo(w, h, glow);
             float r = home.dp(HALO);
+            // Depth: the card is lit from above, so it casts a soft, dark shadow of its own colour
+            // below it; the halo is that shadow's shape, recoloured.
+            if (shadowFor != glow) {
+                shadowPaint.setColorFilter(new android.graphics.PorterDuffColorFilter(
+                        mix(glow, 0xFF000000, 0.78f), android.graphics.PorterDuff.Mode.SRC_IN));
+                shadowFor = glow;
+            }
+            float inset = w * 0.08f, drop = home.dp(18) * Math.min(1, focus);
+            tmp.set(-r + inset, -r + drop, w + r - inset, h + r + drop);
+            shadowPaint.setAlpha(Math.round(235 * Math.min(1, focus)));
+            c.drawBitmap(halo, null, tmp, shadowPaint);
             tmp.set(-r, -r + home.dp(6), w + r, h + r + home.dp(6));
             haloPaint.setAlpha(Math.round(255 * Math.min(1, focus)));
             c.drawBitmap(halo, null, tmp, haloPaint);
@@ -205,6 +225,20 @@ final class Tile extends View {
 
         if (app.art != null && app.banner) drawBanner(c, w, h);
         else drawIconCard(c, w, h);
+
+        // A fine light along the top edge, like glass in grazing light; brighter when focused.
+        if (edgeShader != null) {
+            edge.setStyle(Paint.Style.STROKE);
+            edge.setStrokeWidth(home.dp(1));
+            edge.setShader(edgeShader);
+            edge.setAlpha(Math.round(255 * (0.22f + 0.3f * Math.min(1, focus))));
+            tmp.set(rect);
+            tmp.inset(home.dp(0.5f), home.dp(0.5f));
+            c.save();
+            c.clipRect(0, 0, w, home.dp(16));
+            c.drawRoundRect(tmp, radius, radius, edge);
+            c.restore();
+        }
 
         // Glass: a light sweep after focusing, and a faint top highlight while focused.
         if (focus > 0.01f) {
@@ -233,7 +267,7 @@ final class Tile extends View {
 
         if (moving) {
             line.setStrokeWidth(home.dp(2.5f));
-            line.setColor(home.accent());
+            line.setColor(Color.WHITE);
             tmp.set(rect);
             tmp.inset(-home.dp(5), -home.dp(5));
             c.drawRoundRect(tmp, radius + home.dp(5), radius + home.dp(5), line);

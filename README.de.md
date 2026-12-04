@@ -40,7 +40,12 @@ Launcher), mit eigenem Design für OLED-Fernseher.
   **Alle Apps** (A–Z). Keine Werbung, keine Empfehlungen. Der Verlauf bleibt nur auf dem Gerät und
   lässt sich in den Optionen löschen.
 - **Typografie:** Inter (frei, SIL OFL), auf lateinische Zeichen gekürzt.
-- **Ruhend kostenlos:** Animationen laufen nur bei Fokuswechsel, nichts zeichnet im Leerlauf.
+- **Tiefe:** Die Reihe, in der du bist, steht vorne, die anderen treten leicht zurück; die gewählte Kachel
+  wirft einen weichen Schatten in ihrer Farbe, jede Kachel hat einen feinen Lichtsaum oben. Öffnet sich ein
+  Menü oder eine App, weicht die Startseite ein Stück nach hinten.
+- **Bewegung mit Maß:** Der App-Name oben gleitet aus der Richtung, in die du drückst; die Seite federt beim
+  Reihenwechsel leicht nach; beim Zurückkommen blenden die Reihen gestaffelt ein. Der Hintergrund wandert
+  kaum merklich (abschaltbar: Optionen › Bewegter Hintergrund). Läuft eine App, zeichnet FoxTV nichts.
 - **Töne:** die Navigationstöne von Fire TV selbst (Einstellungen › Display & Audio › Audio).
 - **Flüssige Animationen:** Karten heben sich mit leichter Federung, Reihen und Seite gleiten weich
   statt zu springen, beim Zurückkehren blendet der Startbildschirm sanft ein.
@@ -102,7 +107,7 @@ Launcher), mit eigenem Design für OLED-Fernseher.
 | Zurück / Home | zurück zur ersten Favoriten-App |
 | Home lange drücken | Fire-OS-Schnellmenü (unverändert) |
 
-**Optionen:** Sprache (System · Deutsch · English), Hintergrund (Ambient · Farbverlauf · Schwarz · Graphit · Schiefer · Mitternacht), Uhr (24 h/12 h),
+**Optionen:** Sprache (System · Deutsch · English), Hintergrund (Ambient · Farbverlauf · Schwarz · Graphit · Schiefer · Mitternacht), bewegter Hintergrund, Uhr (24 h/12 h),
 Wetter-Ort, Ordner, ausgeblendete Apps zurückholen, freier Speicher, Verlauf löschen, Hilfe zu den Pro-Tasten,
 Fire-TV-Einstellungen, Amazon-Startseite öffnen.
 

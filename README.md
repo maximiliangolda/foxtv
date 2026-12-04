@@ -40,7 +40,13 @@ English: Options › Language. On a Fire TV you see your own apps with their ban
   your order), **Recently used** and folders (compact rows) and **All apps** (A–Z). No ads, no
   recommendations. The history stays on the device and can be cleared in the options.
 - **Typography:** Inter (free, SIL OFL), trimmed to Latin characters.
-- **Free at rest:** animations only run when the focus moves; nothing draws while idle.
+- **Depth:** the row you are in stands in front, the others step back a little; the focused card casts a
+  soft shadow in its color, and every card has a fine light along its top edge. When a menu or an app
+  opens, the home screen moves back a little.
+- **Measured motion:** the app name at the top slides in from the direction you press; the page settles
+  with a slight spring between rows; when you come back, the rows arrive one after another. The
+  background drifts barely noticeably (can be switched off: Options › Moving background). While an app
+  runs, FoxTV draws nothing.
 - **Sounds:** Fire TV's own navigation sounds (Settings › Display & Audio › Audio).
 - **Smooth animations:** cards lift with a light spring, rows and the page glide instead of jumping,
   and the home screen fades in softly when you come back.
@@ -105,7 +111,7 @@ English: Options › Language. On a Fire TV you see your own apps with their ban
 | Hold Home | Fire OS quick menu (unchanged) |
 
 **Options:** Language (System · Deutsch · English), Background (Ambient · Gradient · Black · Graphite ·
-Slate · Midnight), Clock (24 h/12 h), weather place, folders, bring back hidden apps, free storage,
+Slate · Midnight), moving background, Clock (24 h/12 h), weather place, folders, bring back hidden apps, free storage,
 clear history, help for the Pro buttons, Fire TV settings, open Amazon's home screen.
 
 You assign the two free buttons of the Pro remote to your favorite apps in the Fire TV settings

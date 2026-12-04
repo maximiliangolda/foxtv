@@ -189,6 +189,7 @@ final class Sheet extends FrameLayout {
         if (!open) {
             open = true;
             frost();
+            home.recede(true);
             restore = home.getCurrentFocus();
             home.lockContent(true);
             setVisibility(VISIBLE);
@@ -414,6 +415,7 @@ final class Sheet extends FrameLayout {
     void close() {
         if (!open) return;
         open = false;
+        home.recede(false);
         home.lockContent(false);
         if (restore == null || !restore.isAttachedToWindow() || !restore.requestFocus()) home.focusFirst();
         panel.animate().cancel();

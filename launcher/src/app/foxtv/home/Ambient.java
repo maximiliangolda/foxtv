@@ -54,9 +54,49 @@ final class Ambient extends View {
         super(c);
     }
 
+    // ---------------------------------------------------------------- a living light
+
+    /**
+     * The finished background drifts very slowly, as if light moved in the room. Only the view's
+     * position changes (a property the graphics chip applies, nothing is drawn again), 10 times a
+     * second, and only while the home screen is in front and the background is not plain black.
+     */
+    private boolean live, motion = true;
+
+    /** The option "Bewegter Hintergrund": off keeps the background still (and saves the work). */
+    void setMotion(boolean on) {
+        motion = on;
+        if (!on) {
+            setTranslationX(0);
+            setTranslationY(0);
+        }
+        live(Home.inFront);
+    }
+    private final long born = android.os.SystemClock.uptimeMillis();
+    private final Runnable tick = new Runnable() {
+        @Override
+        public void run() {
+            if (!live) return;
+            // Two slow, unrelated waves (about 40 and 57 s): the light never repeats visibly.
+            double s = (android.os.SystemClock.uptimeMillis() - born) / 1000.0;
+            setTranslationX((float) Math.sin(s * 2 * Math.PI / 40) * getWidth() * 0.02f);
+            setTranslationY((float) Math.cos(s * 2 * Math.PI / 57) * getHeight() * 0.015f);
+            postDelayed(this, 100);
+        }
+    };
+
+    void live(boolean on) {
+        live = on && motion && mode != BLACK;
+        setScaleX(1.05f);                                    // a little larger, so no edge shows
+        setScaleY(1.05f);
+        removeCallbacks(tick);
+        if (live) post(tick);
+    }
+
     void setMode(int m) {
         if (m == mode) return;
         mode = m;
+        live(live || m != BLACK);
         render(false);
     }
 

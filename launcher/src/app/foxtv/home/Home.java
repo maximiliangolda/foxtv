@@ -138,6 +138,7 @@ public final class Home extends Activity {
         inFront = true;
         Guard.arrived(this);
         if (weather != null) weather.refresh(false);
+        ambient.live(true);
         askCapture(false);
         if (current != null) Hue.follow(this, current.app.color);
         watchAirPlay.run();
@@ -164,6 +165,7 @@ public final class Home extends Activity {
     @Override
     protected void onPause() {
         getWindow().getDecorView().removeCallbacks(watchAirPlay);
+        ambient.live(false);                                 // nothing moves while an app plays
         inFront = false;
         away = true;
         endMove();
@@ -277,6 +279,7 @@ public final class Home extends Activity {
             if (f) {
                 ambient.show(null, 0);
                 current = null;
+                depth(null);
                 boolean has = apps.prefs.contains("w.lat");
                 setShelf(has ? apps.prefs.getString("w.name", "Wetter") : "Wetter", has ? "Vorhersage" : "Ort wählen");
                 glide(scroll, "scrollY", 0);
@@ -479,7 +482,8 @@ public final class Home extends Activity {
 
     void focused(Tile t) {
         current = t;
-        setShelf(t.app.label, describe(t.app));
+        setShelf(t.app.label, describe(t.app), t.arrivedFrom);
+        depth(t.getParent() == grid ? grid : (View) t.getParent().getParent());
         showAmbient(t.app);
         reveal(t);
         if (inFront) Hue.follow(this, t.app.color);
@@ -515,7 +519,41 @@ public final class Home extends Activity {
         glide(scroll, "scrollY", Math.max(0, y));
     }
 
+    /**
+     * Focus layers: the row you are in stands in front, the others step back a little (dimmer).
+     * row null (top bar, pill): all rows equal.
+     */
+    private void depth(View row) {
+        List<View> rows = new ArrayList<>();
+        rows.add(favScroll);
+        rows.add(recentScroll);
+        rows.addAll(folderScrolls);
+        rows.add(grid);
+        for (View r : rows) {
+            float a = row == null || r == row ? 1f : 0.45f;
+            fade(r, a);
+            ViewGroup parent = (ViewGroup) r.getParent();
+            int i = parent == null ? -1 : parent.indexOfChild(r);
+            if (i > 0 && parent.getChildAt(i - 1) instanceof TextView) fade(parent.getChildAt(i - 1), a);
+        }
+    }
+
+    private static void fade(View v, float to) {
+        if (Math.abs(v.getAlpha() - to) < 0.01f) return;
+        v.animate().alpha(to).setDuration(280).setInterpolator(new DecelerateInterpolator()).start();
+    }
+
+    /** A menu opens: the home screen recedes a little, like a window behind a dialog. */
+    void recede(boolean back) {
+        scroll.setPivotX(scroll.getWidth() / 2f);
+        scroll.setPivotY(scroll.getHeight() / 2f);
+        scroll.animate().cancel();
+        scroll.animate().scaleX(back ? 0.965f : 1f).scaleY(back ? 0.965f : 1f).setDuration(back ? 380 : 260)
+                .setInterpolator(new DecelerateInterpolator(2f)).start();
+    }
+
     void chipFocused(Chip c) {
+        depth(null);
         if (c == lightChip) preloadScenes(null);
         ambient.show(null, 0);       // the top bar is a calm zone: the app colour fades out
         current = null;
@@ -535,8 +573,10 @@ public final class Home extends Activity {
         int from = axis.equals("scrollX") ? v.getScrollX() : v.getScrollY();
         if (from == to) return;
         ObjectAnimator a = ObjectAnimator.ofInt(v, axis, from, to);
-        a.setDuration(340);
-        a.setInterpolator(new DecelerateInterpolator(2.4f));
+        // Between rows the page settles with a slight spring; never past the top (to 0).
+        boolean spring = axis.equals("scrollY") && to > 0;
+        a.setDuration(spring ? 460 : 340);
+        a.setInterpolator(spring ? new android.view.animation.OvershootInterpolator(0.7f) : new DecelerateInterpolator(2.4f));
         v.setTag(a);
         a.start();
     }
@@ -544,10 +584,19 @@ public final class Home extends Activity {
     /** Coming home: the screen settles in from slightly below, like a card being put down. */
     private void enter() {
         content.animate().cancel();
+        content.setScaleX(1);
+        content.setScaleY(1);
         content.setAlpha(0);
-        content.setTranslationY(dp(18));
-        content.animate().alpha(1).translationY(0).setDuration(460)
-                .setInterpolator(new DecelerateInterpolator(2.4f)).start();
+        content.animate().alpha(1).setDuration(420).setInterpolator(new DecelerateInterpolator(2f)).start();
+        // The rows arrive one after another, each settling in from slightly below.
+        // (Own animators for the slide: the rows' fades and the title's slide keep running.)
+        for (int i = 0; i < content.getChildCount(); i++) {
+            ObjectAnimator slide = ObjectAnimator.ofFloat(content.getChildAt(i), View.TRANSLATION_Y, dp(22), 0);
+            slide.setStartDelay(Math.min(i, 8) * 35L);
+            slide.setDuration(520);
+            slide.setInterpolator(new DecelerateInterpolator(2.4f));
+            slide.start();
+        }
         ambient.setAlpha(0);
         ambient.animate().alpha(1).setDuration(600).start();
     }
@@ -568,14 +617,22 @@ public final class Home extends Activity {
     }
 
     private void setShelf(String head, String sub) {
+        setShelf(head, sub, 0);
+    }
+
+    /** The title slides in from the side the focus moved to (right: from the right, and so on). */
+    private void setShelf(String head, String sub, int dir) {
         head = L.s(head);
         sub = L.s(sub);
         meta.setText(sub);
         if (head.contentEquals(title.getText())) return;
         title.setText(head);
-        title.setAlpha(0.15f);
-        title.setTranslationX(dp(8));
-        title.animate().alpha(1).translationX(0).setDuration(260).start();
+        title.animate().cancel();
+        title.setAlpha(0.1f);
+        title.setTranslationX(dir == View.FOCUS_RIGHT ? dp(30) : dir == View.FOCUS_LEFT ? -dp(30) : dp(8));
+        title.setTranslationY(dir == View.FOCUS_DOWN ? dp(14) : dir == View.FOCUS_UP ? -dp(14) : 0);
+        title.animate().alpha(1).translationX(0).translationY(0).setDuration(340)
+                .setInterpolator(new DecelerateInterpolator(2.2f)).start();
         meta.setAlpha(0);
         meta.animate().alpha(1).setStartDelay(80).setDuration(260).start();
     }
@@ -663,6 +720,11 @@ public final class Home extends Activity {
         try {
             Bundle zoom = ActivityOptions.makeScaleUpAnimation(t, 0, 0, t.getWidth(), t.getHeight()).toBundle();
             startActivity(t.app.launchIntent(), zoom);
+            // The app grows out of its card while the home screen steps back behind it.
+            content.setPivotX(scroll.getWidth() / 2f);
+            content.setPivotY(scroll.getScrollY() + scroll.getHeight() / 2f);
+            content.animate().scaleX(0.93f).scaleY(0.93f).alpha(0.35f).setDuration(320)
+                    .setInterpolator(new DecelerateInterpolator(2f)).start();
             apps.used(t.app);
             stale = true;
         } catch (ActivityNotFoundException | SecurityException e) {
@@ -741,6 +803,10 @@ public final class Home extends Activity {
         }));
         rows.add(new Sheet.Row("Hintergrund", () -> BG_NAMES[clamp(apps.prefs.getInt("bg", 0), BG_NAMES.length)],
                 d -> step("bg", d, BG_NAMES.length)));
+        rows.add(new Sheet.Row("Bewegter Hintergrund", () -> apps.prefs.getBoolean("motion", true) ? "An" : "Aus", d -> {
+            apps.prefs.edit().putBoolean("motion", !apps.prefs.getBoolean("motion", true)).apply();
+            applyPrefs();
+        }));
         rows.add(new Sheet.Row("Uhr", () -> CLOCK_NAMES[clamp(apps.prefs.getInt("clock", 0), 3)],
                 d -> step("clock", d, 3)));
         rows.add(Sheet.Row.link("Wetter", apps.prefs.getString("w.name", "Aus"), this::weatherMenu));
@@ -777,6 +843,7 @@ public final class Home extends Activity {
 
     private void applyPrefs() {
         ambient.setMode(clamp(apps.prefs.getInt("bg", 0), BG_NAMES.length));
+        ambient.setMotion(apps.prefs.getBoolean("motion", true));
         int c = clamp(apps.prefs.getInt("clock", 0), 3);
         String h24 = "HH:mm", h12 = "h:mm";
         clock.setFormat24Hour(c == 2 ? h12 : h24);
@@ -1058,6 +1125,7 @@ public final class Home extends Activity {
             if (f) {
                 current = null;
                 ambient.show(null, 0);
+                depth(null);
                 setShelf("AirPlay", "Übertragung vom iPhone");
             }
         });
