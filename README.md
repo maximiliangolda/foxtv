@@ -1,190 +1,203 @@
 # FoxTV
 
-Ein schlanker, werbefreier Startbildschirm für den Fire TV Stick und ein Skript, das Amazons
-Werbung, Tracking und Telemetrie abschaltet. Kein Root, alles umkehrbar.
+**English** · [Deutsch](README.de.md)
 
-Gebaut aus den Ideen von [dumbtv](https://github.com/humblemuzzu/dumbtv) (Debloat-Listen,
-HOME-Übernahme, Bau ohne Gradle) und
-[cleanyourtv-firetv](https://github.com/GaneshVarma1/cleanyourtv-firetv) (Apple-TV-artiger
-Launcher), mit eigenem Design für OLED-Fernseher.
+A lean, ad-free home screen for the Fire TV Stick, plus a script that switches off Amazon's ads,
+tracking and telemetry. No root, everything reversible.
 
-| Start | Zuletzt verwendet | Ordner & alle Apps |
+Built from the ideas of [dumbtv](https://github.com/humblemuzzu/dumbtv) (debloat lists, HOME
+takeover, building without Gradle) and
+[cleanyourtv-firetv](https://github.com/GaneshVarma1/cleanyourtv-firetv) (Apple-TV-style
+launcher), with its own design for OLED TVs.
+
+| Home | Recently used | Folders & all apps |
 |---|---|---|
-| ![Start](docs/screenshots/1-start.png) | ![Zuletzt](docs/screenshots/2-zuletzt-verwendet.png) | ![Alle Apps](docs/screenshots/3-alle-apps.png) |
-| **App-Menü (☰)** | **Optionen** | **Licht (Philips Hue)** |
-| ![Menü](docs/screenshots/4-app-menue.png) | ![Optionen](docs/screenshots/5-optionen.png) | ![Licht](docs/screenshots/6-licht.png) |
-| **Streamen** | **Suche** | **Wetter-Vorschau** |
-| ![Streamen](docs/screenshots/7-streamen.png) | ![Suche](docs/screenshots/8-suche.png) | ![Wetter](docs/screenshots/9-wetter.png) |
+| ![Home](docs/screenshots/1-start.png) | ![Recently used](docs/screenshots/2-zuletzt-verwendet.png) | ![All apps](docs/screenshots/3-alle-apps.png) |
+| **App menu (☰)** | **Options** | **Lights (Philips Hue)** |
+| ![Menu](docs/screenshots/4-app-menue.png) | ![Options](docs/screenshots/5-optionen.png) | ![Lights](docs/screenshots/6-licht.png) |
+| **Cast** | **Search** | **Weather forecast** |
+| ![Cast](docs/screenshots/7-streamen.png) | ![Search](docs/screenshots/8-suche.png) | ![Weather](docs/screenshots/9-wetter.png) |
 
-*(Screenshots aus dem Android-TV-Emulator mit Platzhalter-Apps; auf dem Fire TV stehen dort deine Apps mit ihren Bannern, Datum und Zeitangaben auf Deutsch.)*
+*(Screenshots from the Android TV emulator with placeholder apps, in German. FoxTV also speaks
+English: Options › Language. On a Fire TV you see your own apps with their banners.)*
 
-## Was FoxTV ist
+## What FoxTV is
 
-- **157 KB**, reines Java, keine Bibliotheken (davon ~64 KB für die Schrift Inter).
-- **Eine Berechtigung: Internet** – und nur für zwei Ziele (alles in `Net.java`): die **Hue Bridge im
-  Heimnetz** und **Open-Meteo** fürs Wetter (nur die Koordinaten deines Orts, höchstens alle 30 Min. und
-  wenn du die Vorhersage öffnest).
-  Keine Analyse, kein Konto, keine anderen Server, kein Speicherzugriff.
-  Prüfen: `aapt2 dump permissions launcher/build/foxtv-home.apk`
-- **OLED-Design:** reines Schwarz als Basis (Pixel aus), darüber ein weicher Farbverlauf aus der
-  Farbe der gewählten App (wie bei Google TV) und ihr stark weichgezeichnetes Artwork.
-- **Tiefe wie bei Apple TV:** einheitliche Karten ohne Rahmen; die gewählte hebt sich mit feinem hellem
-  Rand, Farbglühen und Lichtreflex ab, kippt beim Ansteuern leicht aus der Richtung, aus der du kommst,
-  und zeigt ihren Namen darunter. Am Ende einer Reihe „stößt“ sie sanft an; Apps öffnen mit Zoom aus der Karte.
-- **Aufbau wie Apple TV / Google TV:** oben Datum, Knöpfe und Uhrzeit; darunter der „Top Shelf“ mit
-  Name und Info der gewählten App („Favorit · Zuletzt geöffnet vor 2 Std.“); dann **Favoriten**
-  (große Karten, deine Reihenfolge), **Zuletzt verwendet** und Ordner (kompakte Reihen) und
-  **Alle Apps** (A–Z). Keine Werbung, keine Empfehlungen. Der Verlauf bleibt nur auf dem Gerät und
-  lässt sich in den Optionen löschen.
-- **Typografie:** Inter (frei, SIL OFL), auf lateinische Zeichen gekürzt.
-- **Ruhend kostenlos:** Animationen laufen nur bei Fokuswechsel, nichts zeichnet im Leerlauf.
-- **Töne:** die Navigationstöne von Fire TV selbst (Einstellungen › Display & Audio › Audio).
-- **Flüssige Animationen:** Karten heben sich mit leichter Federung, Reihen und Seite gleiten weich
-  statt zu springen, beim Zurückkehren blendet der Startbildschirm sanft ein.
-- **Schwebende Menüs** (☰ und Optionen) wie bei tvOS: eine Milchglas-Karte rechts mit Abstand zum Rand
-  (die Startseite scheint unscharf durch), ein weißes Auswahlfeld gleitet von Zeile zu Zeile; geht eine
-  Liste weiter, läuft sie unten weich aus.
-- **Bildschirmschoner:** der von Fire TV bzw. der **Ambient-Modus** (Fotos, Widgets auf dem 4K Max) –
-  FoxTV und `debloat` fassen ihn nicht an. Einstellen: Fire-TV-Einstellungen › Display & Audio.
+- **178 KB**, plain Java, no libraries (about 64 KB of it is the Inter font).
+- **One permission: Internet**, and only for two destinations (all in `Net.java`): the **Hue Bridge on
+  your home network** and **Open-Meteo** for the weather (only your place's coordinates, at most every
+  30 minutes and when you open the forecast).
+  No analytics, no account, no other servers, no storage access.
+  Check it: `aapt2 dump permissions launcher/build/foxtv-home.apk`
+- **OLED design:** pure black as the base (pixels off), with a soft gradient in the color of the
+  focused app on top (like Google TV) and its heavily blurred artwork.
+- **Depth like Apple TV:** uniform cards without frames; the focused one stands out with a fine light
+  ring, a glow in its color and a sheen, swings in slightly from the direction you came from, and shows
+  its name underneath. At the end of a row it gently bumps; apps open with a zoom out of the card.
+- **Layout like Apple TV / Google TV:** date, buttons and time at the top; below, the "top shelf" with
+  the focused app's name and info ("Favorite · Opened 2 hr ago"); then **Favorites** (large cards,
+  your order), **Recently used** and folders (compact rows) and **All apps** (A–Z). No ads, no
+  recommendations. The history stays on the device and can be cleared in the options.
+- **Typography:** Inter (free, SIL OFL), trimmed to Latin characters.
+- **Free at rest:** animations only run when the focus moves; nothing draws while idle.
+- **Sounds:** Fire TV's own navigation sounds (Settings › Display & Audio › Audio).
+- **Smooth animations:** cards lift with a light spring, rows and the page glide instead of jumping,
+  and the home screen fades in softly when you come back.
+- **Floating menus** (☰ and options) like tvOS: a frosted-glass card on the right with a margin to the
+  edge (the home screen shows through, blurred), a white highlight glides from row to row; when a list
+  goes on, it fades out softly at the bottom.
+- **Screensaver:** Fire TV's own, or the **Ambient Experience** (photos, widgets on the 4K Max) –
+  FoxTV and `debloat` leave it alone. Set it in Fire TV Settings › Display & Audio.
 
-### Funktionen
+### Features
 
-- **Philips Hue „Kino-Licht“** (Glühbirne oben): Bridge wird automatisch gefunden, per Knopf gekoppelt;
-  Raum/Zone wählen, Szenen schalten, Licht an/aus. **Kino-Automatik:** beim Start einer App (nur
-  Favoriten oder alle; AirPlay zählt immer; immer oder ab Sonnenuntergang bis -aufgang, berechnet für
-  den Wetter-Ort, ohne Ort ab 18 Uhr) eine Szene oder Licht aus, zurück auf FoxTV „Wie vorher“,
-  „Kachelfarbe“ oder eine andere Szene. Ein dunkler Raum bleibt dunkel, und ausgeschaltetes Licht
-  schaltet FoxTV nie von selbst ein. Das Zertifikat der Bridge wird beim Koppeln gemerkt und danach geprüft.
-  **Licht folgt Bild** (unter „Beim Schauen“): die Lampen eines Entertainment-Bereichs aus der Hue-App
-  nehmen 25-mal pro Sekunde die Farben an ihrer Stelle im Bild an – über die Hue Entertainment API,
-  verschlüsselt (DTLS), ohne Zusatzbibliothek. Gilt für Apps ohne Kopierschutz (YouTube, Mediatheken,
-  Plex/Jellyfin/Kodi, AirPlay, Spiele); Netflix, Prime Video, Disney+ & Co. liefern jeder Bildaufnahme
-  nur Schwarz, dort bleibt es dunkel wie im Kino. Für diese ist die Hue Play HDMI Sync Box der Weg.
-  Wer vor Version 1.5 gekoppelt hat, koppelt dafür einmal neu.
-- **Streamen** (Bildschirm-Symbol oben): iPhone/iPad per **AirPlay** über den quelloffenen Empfänger
+- **Philips Hue "cinema light"** (light bulb at the top): the bridge is found automatically and paired
+  with its button; pick a room or zone, switch scenes, lights on/off. **Cinema automation:** when an app
+  starts (favorites only or all; AirPlay always counts; always, or from sunset to sunrise as calculated
+  for the weather place, from 6 pm without one) a scene or lights off; back on FoxTV "as before",
+  "tile color" or another scene. A dark room stays dark, and FoxTV never switches on a light that is
+  off. The bridge's certificate is remembered when pairing and checked afterwards.
+  **Light follows picture** (under "While watching"): the lamps of an entertainment area from the Hue
+  app take on the colors at their place in the picture, 25 times a second – over the Hue
+  Entertainment API, encrypted (DTLS), without any extra library. Works for apps without copy
+  protection (YouTube, public broadcasters' apps, Plex/Jellyfin/Kodi, AirPlay, games); Netflix, Prime
+  Video, Disney+ & co. give any screen capture only black, so the room stays dark like a cinema. For
+  those, the Hue Play HDMI Sync Box is the way. If you paired before version 1.5, pair once more for this.
+- **Cast** (screen icon at the top): iPhone/iPad via **AirPlay** with the open-source receiver
   [jqssun/android-airplay-server](https://github.com/jqssun/android-airplay-server) (`./foxtv.sh airplay`),
-  Android-Handys per Fire-TV-Bildschirmspiegelung, YouTube/Netflix wie gewohnt per Cast-Symbol.
-- **App-Ordner:** ☰ auf einer App › „In Ordner legen“ – jeder Ordner wird eine eigene Reihe.
-- **Wetter** neben der Uhr (Optionen › Wetter › Ort suchen). Die Pille lässt sich anwählen (rechts neben
-  den Einstellungen): OK zeigt die nächsten Stunden und vier Tage.
-- **Speicher:** Optionen zeigen den freien Platz, das App-Menü (☰) die Größe der App samt Daten und Cache
-  (dafür erlaubt `foxtv.sh` einmalig den Nutzungszugriff).
-- **Hilfe zu den Pro-Tasten 1 & 2** in den Optionen.
-- **App-Suche** (Lupe oben): Namen eintippen, App starten. Filme & Serien weiter per Mikrofon-Taste.
-- **Hintergründe:** Ambient, Farbverlauf, Schwarz – und für Nicht-OLED-Fernseher Graphit, Schiefer, Mitternacht.
-- **Zurück-Taste** führt in Menüs eine Ebene höher (z. B. Szenen › Licht), wie bei tvOS.
-- **Sprache:** System (Standard), Deutsch oder English.
-- **Schnell:** Der Hintergrund wird pro Kachelwechsel einmal vorgerechnet, statt bei jedem Bild neu gezeichnet.
-- **AirPlay auf Abruf:** Der Empfänger startet nicht mit dem Fernseher, sondern erst, wenn du in Streamen
-  „iPhone & iPad“ wählst – wie bei Android öffnet sich dann seine Oberfläche; verbindest du vom iPhone,
-  geht er sofort ins Vollbild. Verlässt du ihn ohne Verbindung, stoppt er wieder. Am iPhone heißt er „FoxTV“.
-  Gehst du während der Übertragung zur Startseite, läuft sie klein weiter, und die Pille
-  „AirPlay läuft · Vollbild“ holt sie mit einem Druck auf OK zurück.
+  Android phones via Fire TV screen mirroring, YouTube/Netflix as usual via the cast icon.
+- **App folders:** ☰ on an app › Folder – each folder becomes a row of its own.
+- **Weather** next to the clock (Options › Weather › Search place). The pill can be selected (right of
+  the settings): OK shows the next hours and four days.
+- **Storage:** the options show the free space, the app menu (☰) the size of the app including data
+  and cache (for that, `foxtv.sh` grants usage access once).
+- **Help for the Pro buttons 1 & 2** in the options.
+- **App search** (magnifier at the top): type a name, start the app. Films and series still via the
+  microphone button.
+- **Backgrounds:** Ambient, Gradient, Black – and for non-OLED TVs Graphite, Slate, Midnight.
+- **Back button** goes up one level in menus (e.g. Scenes › Lights), as on tvOS.
+- **Language:** System (default), Deutsch or English.
+- **Fast:** the background is painted once per tile change instead of on every frame.
+- **AirPlay on demand:** the receiver does not start with the TV, only when you choose
+  "iPhone & iPad" under Cast – like Android, its own screen then opens; connect from the iPhone and it
+  goes full screen at once. Leave it without a connection and it stops again. On the iPhone it is
+  called "FoxTV". If you go to the home screen during a stream, it keeps playing small, and the pill
+  "AirPlay playing · Full screen" brings it back with one press of OK.
 
-### Bedienung (Alexa Sprachfernbedienung Pro)
+### Controls (Alexa Voice Remote Pro)
 
-| Taste | Wirkung |
+| Button | Effect |
 |---|---|
-| OK | App öffnen |
-| ☰ Menü oder OK lange drücken | App-Menü: Favorit an/aus, Verschieben, Ausblenden, App-Info |
-| ☰ auf den runden Knöpfen oben | FoxTV-Optionen |
-| Zurück / Home | zurück zur ersten Favoriten-App |
-| Home lange drücken | Fire-OS-Schnellmenü (unverändert) |
+| OK | open the app |
+| ☰ Menu, or hold OK | app menu: favorite on/off, move, hide, app info |
+| ☰ on the round buttons at the top | FoxTV options |
+| Back / Home | back to the first favorite |
+| Hold Home | Fire OS quick menu (unchanged) |
 
-**Optionen:** Sprache (System · Deutsch · English), Hintergrund (Ambient · Farbverlauf · Schwarz · Graphit · Schiefer · Mitternacht), Uhr (24 h/12 h),
-ausgeblendete Apps zurückholen, Verlauf löschen, Fire-TV-Einstellungen, Amazon-Startseite öffnen.
+**Options:** Language (System · Deutsch · English), Background (Ambient · Gradient · Black · Graphite ·
+Slate · Midnight), Clock (24 h/12 h), weather place, folders, bring back hidden apps, free storage,
+clear history, help for the Pro buttons, Fire TV settings, open Amazon's home screen.
 
-Die zwei frei belegbaren Tasten der Pro-Fernbedienung belegst du in den Fire-TV-Einstellungen
-(Fernbedienungen) mit deinen Lieblings-Apps – das funktioniert unabhängig von FoxTV.
-Der **Fernbedienungs-Finder** („Alexa, finde meine Fernbedienung“) braucht Alexa; deshalb bleibt
-Alexa beim Aufräumen standardmäßig an.
+You assign the two free buttons of the Pro remote to your favorite apps in the Fire TV settings
+(Remotes) – that works independently of FoxTV. The **remote finder** ("Alexa, find my remote") needs
+Alexa; that is why Alexa stays on by default when cleaning up.
 
-## Einrichtung (ca. 10 Minuten)
+## Setup (about 10 minutes)
 
-Voraussetzung auf dem PC: `adb` (Android platform-tools) – zum Selbstbauen außerdem JDK 17 und das
-Android-SDK (`platforms;android-25`, `build-tools`). Auf diesem Rechner liegt alles unter `~/Android`.
+On the PC: `adb` (Android platform-tools) – and to build it yourself, JDK 17 and the Android SDK
+(`platforms;android-25`, `build-tools`).
 
-**Am Fire TV:**
-1. Einstellungen → Mein Fire TV → Info → 7× auf den Gerätenamen drücken („Du bist jetzt Entwickler“).
-2. Einstellungen → Mein Fire TV → Entwickleroptionen → **ADB-Debugging: AN**.
-3. Einstellungen → Mein Fire TV → Info → Netzwerk: **IP-Adresse** notieren.
+**On the Fire TV:**
+1. Settings → My Fire TV → About → press the device name 7 times ("You are now a developer").
+2. Settings → My Fire TV → Developer options → **ADB debugging: ON**.
+3. Settings → My Fire TV → About → Network: note the **IP address**.
 
-**Am PC:**
+**On the PC:**
 ```sh
-./foxtv.sh connect 192.168.178.50   # deine IP; am TV „Immer zulassen“ bestätigen
-./foxtv.sh all                      # fragt vor jedem Schritt
+./foxtv.sh connect 192.168.178.50   # your IP; confirm "Always allow" on the TV
+./foxtv.sh all                      # asks before every step
 ```
 
-Oder einzeln:
+Or one at a time:
 
-| Befehl | Was passiert |
+| Command | What happens |
 |---|---|
-| `./foxtv.sh install` | FoxTV bauen und installieren, HOME-Taste übernehmen |
-| `./foxtv.sh debloat` | ~40 Amazon-Pakete für Werbung, Tracking (ACR), Telemetrie, Experimente deaktivieren |
-| `./foxtv.sh privacy` | Werbe-ID/Nutzungsdaten aus, geschützte Amazon-Dienste im Hintergrund sperren, optional **Private DNS** |
-| `./foxtv.sh update` | neue FoxTV-Version einspielen – Favoriten, Ordner, Hue, Wetter bleiben |
-| `./foxtv.sh airplay` | AirPlay-Empfänger fürs iPhone/iPad installieren (von F-Droid, Signatur wird geprüft) |
-| `./foxtv.sh status` | aktueller Stand |
-| `./foxtv.sh undo` | alles exakt zurück (aus `backup/<Seriennummer>.state`) |
+| `./foxtv.sh install` | build and install FoxTV, take over the HOME button |
+| `./foxtv.sh debloat` | disable ~40 Amazon packages for ads, tracking (ACR), telemetry, experiments |
+| `./foxtv.sh privacy` | ad ID and usage data off, block protected Amazon services in the background, optional **Private DNS** |
+| `./foxtv.sh update` | install a new FoxTV version – favorites, folders, Hue and weather stay |
+| `./foxtv.sh airplay` | install the AirPlay receiver for iPhone/iPad (from F-Droid, signature is checked) |
+| `./foxtv.sh status` | current state |
+| `./foxtv.sh undo` | everything back exactly (from `backup/<serial>.state`) |
 
-**Danach ADB wieder ausschalten** (Entwickleroptionen → ADB-Debugging: AUS). FoxTV läuft ohne ADB weiter;
-ein offener Port 5555 im Heimnetz ist ein Sicherheitsrisiko.
+The script's own messages are in German.
+
+**Switch ADB off again afterwards** (Developer options → ADB debugging: OFF). FoxTV keeps running
+without ADB; an open port 5555 on your home network is a security risk.
 
 ### Private DNS
-Blockt Tracker für das ganze Gerät, verschlüsselt (DNS-over-TLS), ohne Zusatz-App auf dem Stick:
-- **NextDNS** (empfohlen): kostenloses Konto, „Native Tracking Protection → Amazon“ einschalten,
-  bei Problemen einzelne Domains erlauben.
-- **AdGuard DNS** oder **Mullvad**: ohne Konto, sofort.
+Blocks trackers for the whole device, encrypted (DNS over TLS), without an extra app on the stick:
+- **NextDNS** (recommended): free account, turn on "Native Tracking Protection → Amazon", allow
+  single domains if something breaks.
+- **AdGuard DNS** or **Mullvad**: no account, right away.
 
-Falls Ambient-Fotos danach nicht mehr laden, blockt der DNS-Filter Amazons Bilderserver – bei NextDNS
-die betroffene Domain erlauben (Protokoll zeigt sie), oder Private DNS mit `./foxtv.sh undo` zurücknehmen.
+If Ambient photos stop loading afterwards, the DNS filter blocks Amazon's image servers – with NextDNS
+allow the affected domain (the log shows it), or take Private DNS back with `./foxtv.sh undo`.
 
-## Wie die HOME-Taste funktioniert
+## How the HOME button works
 
-Fire OS lässt keinen anderen Standard-Launcher zu. FoxTV nutzt deshalb (wie dumbtv) eine
-Bedienungshilfe, die **nur** bemerkt, wann Amazons Startseite erscheint, und sie sofort durch FoxTV
-ersetzt (Amazons Seite wird dabei schwarz abgedeckt). Sie liest keine Bildschirminhalte.
-**Licht folgt Bild** nutzt Androids Bildschirmaufnahme in 64×36 Pixeln, nur solange eine App läuft und die
-Funktion gewählt ist; die Bilder verlassen das Gerät nicht, zur Hue-Bridge gehen nur die gemittelten Farben
-je Lampe. `foxtv.sh install`/`update` erlaubt die Aufnahme einmalig (`appops … PROJECT_MEDIA allow`), damit
-Fire OS nicht bei jedem Start fragt. Aus der Liste der offenen Fenster nutzt FoxTV nur eine Angabe: ob der AirPlay-Empfänger gerade als Bild-im-Bild-Fenster läuft (für die Pille „AirPlay läuft · Vollbild“). Solange der Empfänger vorne ist, prüft FoxTV außerdem nur, ob sein Menü einen ausgewählten Tab hat: So erkennt es, dass die Übertragung geendet hat oder sich der Empfänger ungefragt ohne Bild geöffnet hat, und kehrt zur Startseite zurück. Texte werden dabei nicht gelesen.
-`min_futurity=0` sorgt dafür, dass der Wechsel ohne Android-typische 5-Sekunden-Verzögerung passiert.
-Getestet ist dieses Verfahren bei dumbtv u. a. auf dem **Fire TV Stick 4K Max** (1. Gen. Fire OS 7.7,
-2. Gen. Fire OS 8.1).
+Fire OS allows no other default launcher. So FoxTV uses (like dumbtv) an accessibility service that
+**only** notices when Amazon's home screen appears and replaces it with FoxTV at once (Amazon's screen
+is covered in black meanwhile). It does not read screen content.
+**Light follows picture** uses Android's screen capture at 64×36 pixels, only while an app runs and the
+feature is chosen; the images never leave the device, only the averaged color per lamp goes to the Hue
+Bridge. `foxtv.sh install`/`update` allows the capture once (`appops … PROJECT_MEDIA allow`), so Fire OS
+does not ask on every start. From the list of open windows FoxTV uses one fact only: whether the AirPlay
+receiver is running as a picture-in-picture window (for the pill "AirPlay playing · Full screen"). While
+the receiver is in front, FoxTV also checks only whether its menu has a selected tab: that is how it
+notices that a stream has ended, or that the receiver opened by itself without a picture, and returns to
+the home screen. No text is read.
+`min_futurity=0` makes the switch happen without Android's usual 5-second delay.
+dumbtv has tested this approach on, among others, the **Fire TV Stick 4K Max** (1st gen Fire OS 7.7,
+2nd gen Fire OS 8.1).
 
-Grenzen: Ein kurzer schwarzer Moment (~0,3 s) nach HOME ist normal. Nach Fire-OS-Updates kann Amazon
-deaktivierte Pakete wieder einschalten – dann `./foxtv.sh debloat` erneut ausführen.
+Limits: a short black moment (~0.3 s) after HOME is normal. After Fire OS updates Amazon can re-enable
+disabled packages – then run `./foxtv.sh debloat` again.
 
-## Projekt
+## Project
 
 ```
-foxtv.sh                  Setup, Debloat, Datenschutz, Undo
-data/                     Paketlisten (aus dumbtv, MIT)
-launcher/build.sh         baut die APK mit aapt2/javac/d8 – kein Gradle
-launcher/src/…/Home.java      Startbildschirm, Tasten, Menüs
-launcher/src/…/Tile.java      Kachel: Tiefe, Glühen, Lichtreflex
-launcher/src/…/Ambient.java   Hintergrund: Schwarz + Farbverlauf + weiches Artwork
-launcher/src/…/Art.java       Banner/Icons laden, Farbe bestimmen, Weichzeichnen
-launcher/src/…/Sheet.java     seitliches Menü-Panel
-launcher/src/…/Chip.java      Knöpfe oben (Icon → Pille mit Text)
-launcher/src/…/Ui.java        Schrift (assets/fonts, Inter, OFL)
-launcher/src/…/Guard.java     HOME-Übernahme (Port aus dumbtv)
-launcher/src/…/Hue.java       Philips Hue: Koppeln, Räume, Szenen, Kino-Automatik
-launcher/src/…/Weather.java   Wetter (Open-Meteo) und seine Symbole
-launcher/src/…/Net.java       der einzige Netzwerk-Code (Hue Bridge, Open-Meteo)
+foxtv.sh                  setup, debloat, privacy, undo
+tools/make_logo.py        builds the logo and banner
+data/                     package lists (from dumbtv, MIT)
+launcher/build.sh         builds the APK with aapt2/javac/d8 – no Gradle
+launcher/src/…/Home.java      home screen, keys, menus
+launcher/src/…/Tile.java      card: depth, glow, sheen
+launcher/src/…/Ambient.java   background: black + gradient + soft artwork
+launcher/src/…/Art.java       load banners/icons, find their color, blur
+launcher/src/…/Sheet.java     side menu panel and FoxTV's own keyboard
+launcher/src/…/Glass.java     frosted-glass background of the menus
+launcher/src/…/Chip.java      buttons at the top (icon → pill with text)
+launcher/src/…/Ui.java        font (assets/fonts, Inter, OFL)
+launcher/src/…/Guard.java     HOME takeover (ported from dumbtv)
+launcher/src/…/Hue.java       Philips Hue: pairing, rooms, scenes, cinema automation, sunset
+launcher/src/…/HueSync.java   light follows picture: 64×36 capture, color per lamp
+launcher/src/…/Dtls.java      small DTLS 1.2 PSK client for the Hue Entertainment API
+launcher/src/…/Weather.java   weather (Open-Meteo) and its icons
+launcher/src/…/Net.java       the only network code (Hue Bridge, Open-Meteo)
 ```
 
-`launcher/foxtv.keystore` aufheben: Updates müssen mit demselben Schlüssel signiert sein.
+Keep `launcher/foxtv.keystore`: updates must be signed with the same key.
 
-## Lizenz
+## License
 
-MIT. Schrift: Inter © The Inter Project Authors, SIL Open Font License
-(`launcher/assets/fonts/OFL-Inter.txt`). Symbole: [Lucide](https://lucide.dev), ISC-Lizenz
-(`launcher/LICENSE-Lucide-ISC.txt`). Enthält Code und Listen aus dumbtv (MIT, © dumbtv contributors,
-`licenses/dumbtv-MIT.txt`); Konzepte aus cleanyourtv-firetv (MIT, © Gathin,
+MIT. Font: Inter © The Inter Project Authors, SIL Open Font License
+(`launcher/assets/fonts/OFL-Inter.txt`). Icons: [Lucide](https://lucide.dev), ISC license
+(`launcher/LICENSE-Lucide-ISC.txt`). Contains code and lists from dumbtv (MIT, © dumbtv contributors,
+`licenses/dumbtv-MIT.txt`); concepts from cleanyourtv-firetv (MIT, © Gathin,
 `licenses/cleanyourtv-firetv-MIT.txt`).
 
-FoxTV ist ein privates Hobbyprojekt und steht in keiner Verbindung zu Amazon, Apple, Google, Philips/Signify
-oder Fox. Fire TV, Alexa, AirPlay, Apple TV, Google TV und Philips Hue sind Marken ihrer jeweiligen Inhaber
-und werden nur genannt, um zu beschreiben, womit FoxTV zusammenarbeitet. Nutzung auf eigene Verantwortung;
-`./foxtv.sh undo` macht die Änderungen am Fire TV rückgängig.
+FoxTV is a private hobby project and has no connection to Amazon, Apple, Google, Philips/Signify or Fox.
+Fire TV, Alexa, AirPlay, Apple TV, Google TV and Philips Hue are trademarks of their respective owners
+and are named only to describe what FoxTV works with. Use at your own risk; `./foxtv.sh undo` reverts
+the changes on the Fire TV.
