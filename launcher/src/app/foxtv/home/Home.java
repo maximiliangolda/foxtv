@@ -224,6 +224,7 @@ public final class Home extends Activity {
         content.setOrientation(LinearLayout.VERTICAL);
         content.setClipChildren(false);
         content.setPadding(0, px(26), 0, px(60));
+        content.setClipToPadding(false);      // the chosen weather pill grows into the top margin
         scroll.addView(content);
         root.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
 
