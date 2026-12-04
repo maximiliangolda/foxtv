@@ -17,24 +17,23 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * The background. Pure black, so an OLED panel switches those pixels off. Above it, depending on
- * the mode: the focused app's artwork, heavily blurred (AMBIENT), or only a soft light in its
- * colour (GLOW); or a tinted base for non-OLED screens.
+ * The background, in the colours of the focused app. Pure black underneath, so an OLED panel
+ * switches those pixels off. The looks (Home.BG_NAMES):
+ *  - AMBIENT: the app's artwork, blurred to colour fields, with a soft light;
+ *  - MESH: several soft colour fields that flow into each other;
+ *  - SPOT: one soft cone of light from above, dark edges, like a cinema;
+ *  - AURORA: slanting bands of light, like the northern lights;
+ *  - NEBEL: a dark, not black, base with colour fog, for TVs without OLED;
+ *  - BLACK: nothing at all.
+ * A fine film grain lies over every look, so the gradients never look smooth and synthetic and
+ * show no banding; it multiplies, so pure black stays pure black.
  *
- * Performance: the layered gradients are not drawn on every frame. Each look is painted once, off
- * the main thread, into a bitmap at a third of the screen size (soft gradients lose nothing), and
- * the screen then only shows that bitmap, cross-fading between two while the focus changes.
+ * Performance: each look is painted once, off the main thread, into a bitmap at a third of the
+ * screen size (soft gradients lose nothing), and the screen then only shows that bitmap,
+ * cross-fading between two while the focus changes. The grain is one small repeating tile.
  */
 final class Ambient extends View {
-    static final int AMBIENT = 0, GLOW = 1, BLACK = 2;
-    /** The tinted bases follow BLACK in Home.BG_NAMES: Graphit, Schiefer, Mitternacht. */
-    private static final int BASE0 = BLACK + 1;
-    /** Tinted bases for non-OLED screens, top and bottom colour: Graphit, Schiefer, Mitternacht. */
-    private static final int[][] BASES = {
-        {0xFF2A2A2E, 0xFF141416},
-        {0xFF28303A, 0xFF11151B},
-        {0xFF142042, 0xFF070B18},
-    };
+    static final int AMBIENT = 0, MESH = 1, SPOT = 2, AURORA = 3, NEBEL = 4, BLACK = 5;
     private static final float SCALE = 1 / 3f;
     private static final ExecutorService PAINTER = Executors.newSingleThreadExecutor();
 
@@ -199,6 +198,28 @@ final class Ambient extends View {
             bmp.setAlpha(prevFrame != null ? Math.round(255 * t) : 255);
             c.drawBitmap(frame, null, dst, bmp);
         }
+        c.drawRect(dst, grain());
+    }
+
+    private static Paint grain;
+
+    /** A 128-pixel tile of fine noise, multiplied over the picture: texture on light, black stays black. */
+    private static Paint grain() {
+        if (grain == null) {
+            int n = 128;
+            int[] px = new int[n * n];
+            java.util.Random r = new java.util.Random(7);
+            for (int i = 0; i < px.length; i++) {
+                int v = 236 + r.nextInt(20);
+                px[i] = 0xFF000000 | v << 16 | v << 8 | v;
+            }
+            Bitmap tile = Bitmap.createBitmap(px, n, n, Bitmap.Config.ARGB_8888);
+            Paint p = new Paint();
+            p.setShader(new android.graphics.BitmapShader(tile, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT));
+            p.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.MULTIPLY));
+            grain = p;
+        }
+        return grain;
     }
 
     // ---------------------------------------------------------------- painting (worker thread)
@@ -209,37 +230,124 @@ final class Ambient extends View {
         Canvas c = new Canvas(out);
         c.scale(SCALE, SCALE);
         Paint p = new Paint(Paint.DITHER_FLAG);
-        int[] base = mode >= BASE0 ? BASES[Math.min(mode - BASE0, BASES.length - 1)] : null;
-        int bottom = base != null ? base[1] : Color.BLACK;
-        if (base != null) {
-            p.setShader(new LinearGradient(0, 0, 0, h, base[0], base[1], Shader.TileMode.CLAMP));
+        if (mode == NEBEL) {
+            p.setShader(new LinearGradient(0, 0, 0, h, 0xFF16171B, 0xFF0E0F11, Shader.TileMode.CLAMP));
         } else {
             p.setColor(Color.BLACK);
         }
         c.drawRect(0, 0, w, h, p);
         p.setShader(null);
+        float[] hsv = new float[3];
+        Color.colorToHSV(color, hsv);
+        float hue = hsv[0];
+        boolean has = color != 0;
 
-        if (mode == AMBIENT && art != null) {
-            // Fills the screen width (and at least 80 % of the height), slightly oversized so the
-            // blur's soft edges stay off screen; the fade below takes the lower part to black.
-            float bw = art.getWidth(), bh = art.getHeight();
-            float s = Math.max(w * 1.08f / bw, h * 0.8f / bh);
-            float dw = bw * s, dh = bh * s;
-            Paint ap = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG);
-            ap.setAlpha(Math.round(255 * 0.55f));            // only colour fields now: it may show more
-            c.drawBitmap(art, null, new RectF((w - dw) / 2f, -h * 0.04f, (w + dw) / 2f, -h * 0.04f + dh), ap);
+        if (mode == AMBIENT) {
+            if (art != null) {
+                // Fills the screen width (and at least 80 % of the height), slightly oversized so
+                // the blur's soft edges stay off screen; the fade below takes the lower part to black.
+                float bw = art.getWidth(), bh = art.getHeight();
+                float s = Math.max(w * 1.08f / bw, h * 0.8f / bh);
+                float dw = bw * s, dh = bh * s;
+                Paint ap = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG);
+                ap.setAlpha(Math.round(255 * 0.55f));        // only colour fields: it may show more
+                c.drawBitmap(art, null, new RectF((w - dw) / 2f, -h * 0.04f, (w + dw) / 2f, -h * 0.04f + dh), ap);
+            }
+            glow(c, p, color, w, h);
+            fadeDown(c, p, w, h, 0.42f, 0.74f);
+            p.setShader(new LinearGradient(0, 0, w * 0.5f, 0, 0x80000000, 0, Shader.TileMode.CLAMP));
+            c.drawRect(0, 0, w, h * 0.8f, p);
+        } else if (mode == MESH && has) {
+            blob(c, p, w, h, 0.78f, 0.05f, 0.42f, 0.42f, hsv(hue, 0.75f, 0.55f));
+            blob(c, p, w, h, 0.18f, 0.00f, 0.35f, 0.30f, hsv(hue + 25, 0.70f, 0.36f));
+            blob(c, p, w, h, 0.50f, 0.38f, 0.40f, 0.22f, hsv(hue - 22, 0.80f, 0.18f));
+            blob(c, p, w, h, 0.95f, 0.55f, 0.22f, 0.30f, hsv(hue + 180, 0.45f, 0.10f));
+            fadeDown(c, p, w, h, 0.2f, 0.92f);
+        } else if (mode == SPOT && has) {
+            // An elliptical cone of light from above the top edge, a brighter core in it.
+            blob(c, p, w, h, 0.64f, -0.15f, 0.55f * 0.75f, 0.95f * 0.75f, hsv(hue, 0.70f, 0.62f));
+            blob(c, p, w, h, 0.64f, -0.15f, 0.55f * 0.4f, 0.95f * 0.4f, hsv(hue + 10, 0.35f, 0.25f));
+            p.setShader(new RadialGradient(w * 0.5f, h * 0.35f, w * 0.75f, new int[] {0, 0, 0x99000000},
+                    new float[] {0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
+            c.drawRect(0, 0, w, h, p);
+            fadeDown(c, p, w, h, 0.15f, 0.95f);
+        } else if (mode == AURORA && has) {
+            aurora(c, p, w, h, hue);
+            fadeDown(c, p, w, h, 0.08f, 0.88f);
+        } else if (mode == NEBEL && has) {
+            blob(c, p, w, h, 0.75f, 0.10f, 0.50f, 0.45f, hsv(hue, 0.55f, 0.30f));
+            blob(c, p, w, h, 0.20f, 0.25f, 0.40f, 0.40f, hsv(hue + 198, 0.35f, 0.10f));
         }
-        glow(c, p, color, w, h);
-
-        int b = bottom & 0xFFFFFF;
-        p.setShader(new LinearGradient(0, 0, 0, h,
-                new int[] {0x22000000 | b, 0x8C000000 | b, 0xFF000000 | b}, new float[] {0f, 0.42f, 0.74f},
-                Shader.TileMode.CLAMP));
-        c.drawRect(0, 0, w, h, p);
-        p.setShader(new LinearGradient(0, 0, w * 0.5f, 0,
-                new int[] {(base != null ? 0x4D000000 : 0x80000000) | b, b}, null, Shader.TileMode.CLAMP));
-        c.drawRect(0, 0, w, h * 0.8f, p);
+        p.setShader(null);
         return out;
+    }
+
+    private static int hsv(float h, float s, float v) {
+        return Color.HSVToColor(new float[] {((h % 360) + 360) % 360, s, v});
+    }
+
+    private static final float[] SOFT = {0f, 0.25f, 0.5f, 0.75f, 1f};
+
+    /**
+     * A soft field of light, added to what is there (cx, cy, rx, ry as parts of the screen). Its
+     * falloff follows a bell curve, so it has no visible rim.
+     */
+    private static void blob(Canvas c, Paint p, int w, int h, float cx, float cy, float rx, float ry, int color) {
+        float r = 2f * rx * w;
+        int save = c.save();
+        c.scale(1, ry * h / (rx * w), cx * w, cy * h);
+        p.setShader(new RadialGradient(cx * w, cy * h, r,
+                new int[] {a(color, 1f), a(color, 0.78f), a(color, 0.37f), a(color, 0.1f), 0}, SOFT, Shader.TileMode.CLAMP));
+        p.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.ADD));
+        c.drawRect(cx * w - r, cy * h - r, cx * w + r, cy * h + r, p);
+        p.setXfermode(null);
+        c.restoreToCount(save);
+    }
+
+    /** Takes the lower part to black, from 'from' to 'to' (parts of the height). */
+    private static void fadeDown(Canvas c, Paint p, int w, int h, float from, float to) {
+        p.setShader(new LinearGradient(0, h * from, 0, h * to, 0x00000000, 0xFF000000, Shader.TileMode.CLAMP));
+        c.drawRect(0, 0, w, h, p);
+    }
+
+    /**
+     * Three slanting bands of light in the app's colour and two neighbours, softly overlapping, with
+     * a slow ripple along them. The bands are summed per step, so overlaps blend instead of clipping.
+     */
+    private static void aurora(Canvas c, Paint p, int w, int h, float hue) {
+        float gx = 0.9f / w, gy = -0.55f / h, g2 = gx * gx + gy * gy;
+        float[][] bands = {{0.30f, 0.07f, hue + 36, 0.70f, 0.35f}, {0.55f, 0.10f, hue, 0.75f, 0.55f},
+                {0.80f, 0.06f, hue - 29, 0.80f, 0.30f}};
+        int n = 48;
+        int[] colors = new int[n + 1];
+        float[] stops = new float[n + 1];
+        for (int i = 0; i <= n; i++) {
+            float t = i / (float) n, r = 0, gr = 0, b = 0;
+            for (float[] band : bands) {
+                float k = (float) Math.exp(-Math.pow((t - band[0]) / band[1], 2));
+                int col = hsv(band[2], band[3], band[4]);
+                r += k * Color.red(col);
+                gr += k * Color.green(col);
+                b += k * Color.blue(col);
+            }
+            colors[i] = Color.rgb(Math.min(255, Math.round(r)), Math.min(255, Math.round(gr)), Math.min(255, Math.round(b)));
+            stops[i] = t;
+        }
+        // From where the bands' measure is 0 to where it is 1, across the screen at a slant.
+        p.setShader(new LinearGradient(0, 0, gx / g2, gy / g2, colors, stops, Shader.TileMode.CLAMP));
+        c.drawRect(0, 0, w, h, p);
+        // The ripple: darker every so often along a second slant, so the bands look like curtains.
+        float rx = 9f / w, ry = 4f / h, r2 = rx * rx + ry * ry, period = (float) Math.PI;
+        int m = 16;
+        int[] shade = new int[m + 1];
+        float[] at = new float[m + 1];
+        for (int i = 0; i <= m; i++) {
+            double v = Math.sin(i / (double) m * Math.PI);
+            shade[i] = Tile.withAlpha(Color.BLACK, (int) Math.round(255 * 0.45 * (1 - v * v)));
+            at[i] = i / (float) m;
+        }
+        p.setShader(new LinearGradient(0, 0, rx / r2 * period, ry / r2 * period, shade, at, Shader.TileMode.REPEAT));
+        c.drawRect(0, 0, w, h, p);
     }
 
     /**

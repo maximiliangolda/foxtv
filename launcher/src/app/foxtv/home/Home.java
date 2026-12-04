@@ -51,7 +51,7 @@ public final class Home extends Activity {
     static volatile boolean inFront;
 
     static final int FAVORITES = 0, RECENTS = 1, ALL = 2, FOLDER = 10;
-    static final String[] BG_NAMES = {"Ambient", "Farbverlauf", "Schwarz", "Graphit", "Schiefer", "Mitternacht"};
+    static final String[] BG_NAMES = {"Ambient", "Mesh", "Spotlight", "Aurora", "Nebel", "Schwarz"};
     static final String[] CLOCK_NAMES = {"System", "24 Stunden", "12 Stunden"};
 
     Apps apps;
@@ -338,6 +338,7 @@ public final class Home extends Activity {
         TextView t = Ui.style(new TextView(this), Ui.display, 19, 0xF2FFFFFF);
         t.setText(L.s(name));
         t.setPadding(px(48), px(10), px(48), 0);
+        t.setTranslationZ(dp(12));            // above a focused card's glow: titles stay crisp
         return t;
     }
 
@@ -801,8 +802,8 @@ public final class Home extends Activity {
             getWindow().getDecorView().removeCallbacks(relaunch);
             getWindow().getDecorView().postDelayed(relaunch, 700);
         }));
-        rows.add(new Sheet.Row("Hintergrund", () -> BG_NAMES[clamp(apps.prefs.getInt("bg", 0), BG_NAMES.length)],
-                d -> step("bg", d, BG_NAMES.length)));
+        rows.add(new Sheet.Row("Hintergrund", () -> BG_NAMES[clamp(apps.prefs.getInt("bg2", 0), BG_NAMES.length)],
+                d -> step("bg2", d, BG_NAMES.length)));
         rows.add(new Sheet.Row("Bewegter Hintergrund", () -> apps.prefs.getBoolean("motion", true) ? "An" : "Aus", d -> {
             apps.prefs.edit().putBoolean("motion", !apps.prefs.getBoolean("motion", true)).apply();
             applyPrefs();
@@ -842,7 +843,13 @@ public final class Home extends Activity {
     }
 
     private void applyPrefs() {
-        ambient.setMode(clamp(apps.prefs.getInt("bg", 0), BG_NAMES.length));
+        if (!apps.prefs.contains("bg2")) {
+            // The earlier looks: Farbverlauf became Mesh, Schwarz stays, the grey bases became Nebel.
+            int old = apps.prefs.getInt("bg", 0);
+            int[] to = {Ambient.AMBIENT, Ambient.MESH, Ambient.BLACK, Ambient.NEBEL, Ambient.NEBEL, Ambient.NEBEL};
+            apps.prefs.edit().putInt("bg2", to[clamp(old, to.length)]).remove("bg").apply();
+        }
+        ambient.setMode(clamp(apps.prefs.getInt("bg2", 0), BG_NAMES.length));
         ambient.setMotion(apps.prefs.getBoolean("motion", true));
         int c = clamp(apps.prefs.getInt("clock", 0), 3);
         String h24 = "HH:mm", h12 = "h:mm";

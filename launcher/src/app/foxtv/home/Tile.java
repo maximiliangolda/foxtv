@@ -234,7 +234,9 @@ final class Tile extends View {
             tmp.set(-r + inset, -r + drop, w + r - inset, h + r + drop);
             shadowPaint.setAlpha(Math.round(235 * Math.min(1, focus)));
             c.drawBitmap(halo, null, tmp, shadowPaint);
-            tmp.set(-r, -r + home.dp(6), w + r, h + r + home.dp(6));
+            // Lit from above: the glow reaches little upwards (not over the row's title), wide to
+            // the sides and below.
+            tmp.set(-r, -r * 0.35f + home.dp(4), w + r, h + r * 1.15f);
             haloPaint.setAlpha(Math.round(255 * Math.min(1, focus)));
             c.drawBitmap(halo, null, tmp, haloPaint);
         }
