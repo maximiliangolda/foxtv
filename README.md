@@ -148,7 +148,7 @@ ersetzt (Amazons Seite wird dabei schwarz abgedeckt). Sie liest keine Bildschirm
 **Licht folgt Bild** nutzt Androids Bildschirmaufnahme in 64×36 Pixeln, nur solange eine App läuft und die
 Funktion gewählt ist; die Bilder verlassen das Gerät nicht, zur Hue-Bridge gehen nur die gemittelten Farben
 je Lampe. `foxtv.sh install`/`update` erlaubt die Aufnahme einmalig (`appops … PROJECT_MEDIA allow`), damit
-Fire OS nicht bei jedem Start fragt. Aus der Liste der offenen Fenster nutzt FoxTV nur eine Angabe: ob der AirPlay-Empfänger gerade als Bild-im-Bild-Fenster läuft (für die Pille „AirPlay läuft · Vollbild“). Solange der Empfänger vorne ist, prüft FoxTV außerdem nur, ob sein Menü einen ausgewählten Tab hat: So erkennt es, dass die Übertragung geendet hat, und kehrt zur Startseite zurück. Texte werden dabei nicht gelesen.
+Fire OS nicht bei jedem Start fragt. Aus der Liste der offenen Fenster nutzt FoxTV nur eine Angabe: ob der AirPlay-Empfänger gerade als Bild-im-Bild-Fenster läuft (für die Pille „AirPlay läuft · Vollbild“). Solange der Empfänger vorne ist, prüft FoxTV außerdem nur, ob sein Menü einen ausgewählten Tab hat: So erkennt es, dass die Übertragung geendet hat oder sich der Empfänger ungefragt ohne Bild geöffnet hat, und kehrt zur Startseite zurück. Texte werden dabei nicht gelesen.
 `min_futurity=0` sorgt dafür, dass der Wechsel ohne Android-typische 5-Sekunden-Verzögerung passiert.
 Getestet ist dieses Verfahren bei dumbtv u. a. auf dem **Fire TV Stick 4K Max** (1. Gen. Fire OS 7.7,
 2. Gen. Fire OS 8.1).

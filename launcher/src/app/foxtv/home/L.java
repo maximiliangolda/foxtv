@@ -93,22 +93,18 @@ final class L {
             "Startseite anpassen", "Customize the home screen", "Speicher", "Storage",
             "Vorhersage", "Forecast", "Keine Verbindung", "No connection");
         put(// search
-            "App-Name", "App name", "Keine App gefunden", "No app found", "Neue Suche", "New search",
-            "Filme & Serien: Mikrofon-Taste", "Movies & shows: microphone button");
+            "App-Name", "App name", "Keine App gefunden", "No app found", "Filme & Serien: Mikrofon-Taste", "Movies & shows: microphone button");
         put(// folders
             "Neuer Ordner …", "New folder …", "Neuer Ordner", "New folder", "z. B. Kinder", "e.g. Kids",
             "Aus Ordner nehmen", "Remove from folder",
             "Noch keine Ordner. ☰ auf einer App › Ordner", "No folders yet. ☰ on an app › Folder",
             "Umbenennen", "Rename", "Nach oben", "Move up", "Nach unten", "Move down", "Löschen", "Delete");
         put(// casting
-            "Bereit", "Ready", "Einrichten", "Set up", "Am iPhone: Kontrollzentrum ›", "On iPhone: Control Center ›",
-            "Bildschirmsynchronisierung › FoxTV", "Screen Mirroring › FoxTV",
-            "Empfänger-Einstellungen", "Receiver settings", "Läuft im Hintergrund", "Running in the background",
-            "Am PC einmal ausführen:", "Run once on your PC:",
+            "Einrichten", "Set up", "Am PC einmal ausführen:", "Run once on your PC:",
             "Empfänger für iPhone & iPad", "Receiver for iPhone & iPad",
             "HOME gedrückt halten › Spiegeln", "Hold HOME › Mirroring",
             "YouTube & Netflix: Cast-Symbol in der App", "YouTube & Netflix: cast icon in the app",
-            "Im selben WLAN", "On the same Wi-Fi", "Läuft", "Playing",
+            "Im selben WLAN", "On the same Wi-Fi", "iPhone: Bildschirmsynchronisierung › FoxTV", "iPhone: Screen Mirroring › FoxTV", "Läuft", "Playing",
             "AirPlay läuft  ·  Vollbild", "AirPlay playing  ·  Full screen",
             "Übertragung vom iPhone", "Streaming from iPhone");
         put(// Hue
@@ -118,7 +114,7 @@ final class L {
             "Keine Szenen in diesem Raum", "No scenes in this room", "Wie vorher", "As before",
             "Kachelfarbe", "Tile color", "Unverändert", "Unchanged", "An", "On", "Aus", "Off",
             "Bei Favoriten", "For favorites", "Bei allen Apps", "For all apps",
-            "Wenn eine App startet", "When an app starts", "Zurück mit HOME", "Back with HOME",
+            "Wenn eine App startet", "When an app starts", "Zurück auf der Startseite", "Back on the home screen",
             "Keine Räume gefunden", "No rooms found", "Raum oder Zone", "Room or zone",
             "Suche Bridge …", "Searching for bridge …", "IP-Adresse eingeben …", "Enter IP address …",
             "IP-Adresse", "IP address", "Keine Bridge gefunden", "No bridge found",

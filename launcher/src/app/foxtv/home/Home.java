@@ -987,6 +987,7 @@ public final class Home extends Activity {
             if (mirror != null) open(mirror);
             else Toast.makeText(this, L.s("HOME gedrückt halten › Spiegeln"), Toast.LENGTH_LONG).show();
         }));
+        if (airplay != null) rows.add(Sheet.Row.info("iPhone: Bildschirmsynchronisierung › FoxTV"));
         rows.add(Sheet.Row.info("YouTube & Netflix: Cast-Symbol in der App"));
         sheet.open("Streamen", "Im selben WLAN", rows);
     }
@@ -1218,7 +1219,7 @@ public final class Home extends Activity {
                 }));
             }
         }
-        sheet.open(watch ? "Beim Schauen" : "Startseite", watch ? "Wenn eine App startet" : "Zurück mit HOME", rows);
+        sheet.open(watch ? "Beim Schauen" : "Startseite", watch ? "Wenn eine App startet" : "Zurück auf der Startseite", rows);
         sheet.back(this::light);
     }
 
