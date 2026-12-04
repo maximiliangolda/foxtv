@@ -21,7 +21,8 @@ final class Art {
     private static final ExecutorService WORKER = Executors.newSingleThreadExecutor();
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final int BANNER_W = 400, BANNER_H = 225, ICON = 192;
-    private static final int BLUR_W = 48, BLUR_H = 27;
+    /** Small enough that no letter or logo survives the blur: only the artwork's colours remain. */
+    private static final int BLUR_W = 24, BLUR_H = 14;
 
     private Art() {}
 
@@ -109,16 +110,16 @@ final class Art {
         int[] a = new int[w * h], t = new int[w * h];
         b.getPixels(a, 0, w, 0, 0, w, h);
         for (int pass = 0; pass < 3; pass++) {
-            box(a, t, w, h, 3, true);
-            box(t, a, w, h, 3, false);
+            box(a, t, w, h, 2, true);
+            box(t, a, w, h, 2, false);
         }
         // Keep the backdrop deep on an OLED: bright artwork (white banners) is pulled down to a
         // dim, slightly more saturated wash, dark artwork stays as it is.
         float[] hsv = new float[3];
         for (int i = 0; i < a.length; i++) {
             Color.colorToHSV(a[i], hsv);
-            hsv[1] = Math.min(1f, hsv[1] * 1.25f);
-            hsv[2] = Math.min(hsv[2], 0.10f + hsv[2] * 0.32f);
+            hsv[1] = Math.min(1f, hsv[1] * 1.35f);
+            hsv[2] = Math.min(hsv[2], 0.12f + hsv[2] * 0.38f);
             a[i] = Color.HSVToColor(hsv);
         }
         b.setPixels(a, 0, w, 0, 0, w, h);

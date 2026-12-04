@@ -226,7 +226,7 @@ final class Ambient extends View {
             float s = Math.max(w * 1.08f / bw, h * 0.8f / bh);
             float dw = bw * s, dh = bh * s;
             Paint ap = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG);
-            ap.setAlpha(Math.round(255 * 0.38f));
+            ap.setAlpha(Math.round(255 * 0.55f));            // only colour fields now: it may show more
             c.drawBitmap(art, null, new RectF((w - dw) / 2f, -h * 0.04f, (w + dw) / 2f, -h * 0.04f + dh), ap);
         }
         glow(c, p, color, w, h);

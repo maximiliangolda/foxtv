@@ -274,7 +274,7 @@ final class Tile extends View {
         }
     }
 
-    private static final float HALO = 30;                 // how far the light reaches, dp
+    private static final float HALO = 44;                 // how far the light reaches, dp
     private final Paint haloPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
     private Bitmap haloBmp;
     private int haloColor, haloW, haloH;
@@ -288,8 +288,8 @@ final class Tile extends View {
         Canvas c = new Canvas(b);
         c.scale(q, q);
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        p.setColor(withAlpha(color, 150));
-        p.setMaskFilter(new BlurMaskFilter(r * 0.6f, BlurMaskFilter.Blur.NORMAL));
+        p.setColor(withAlpha(color, 135));
+        p.setMaskFilter(new BlurMaskFilter(r * 0.8f, BlurMaskFilter.Blur.NORMAL));
         c.drawRoundRect(new RectF(r, r, r + w, r + h), radius, radius, p);
         haloBmp = b;
         haloColor = color;
