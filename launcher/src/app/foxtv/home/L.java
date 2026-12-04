@@ -90,7 +90,8 @@ final class L {
             "Schiefer", "Slate", "Mitternacht", "Midnight",
             "24 Stunden", "24-hour", "12 Stunden", "12-hour",
             "OK zeigt sie wieder", "OK shows it again", "Keine ausgeblendeten Apps", "No hidden apps",
-            "Startseite anpassen", "Customize the home screen");
+            "Startseite anpassen", "Customize the home screen", "Speicher", "Storage",
+            "Vorhersage", "Forecast", "Keine Verbindung", "No connection");
         put(// search
             "App-Name", "App name", "Keine App gefunden", "No app found", "Neue Suche", "New search",
             "Filme & Serien: Mikrofon-Taste", "Movies & shows: microphone button");

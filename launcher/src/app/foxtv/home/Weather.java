@@ -29,6 +29,14 @@ final class Weather extends View {
     private String temp = "";
     private int code = -1;
     private boolean day = true;
+    /** Dark on the white pill while the pill has focus. */
+    private int ink = 0xE6FFFFFF;
+
+    void setInk(int color) {
+        ink = color;
+        text.setColor(color);
+        invalidate();
+    }
 
     Weather(Home h) {
         super(h);
@@ -77,6 +85,74 @@ final class Weather extends View {
         });
     }
 
+    /**
+     * The forecast: now, the next hours in three-hour steps, and four days (all fit, nothing to scroll).
+     * Open-Meteo, like the current weather: no key, no account, only the place's coordinates.
+     */
+    static void forecast(Context c, Consumer<List<Sheet.Row>> done) {
+        final SharedPreferences s = c.getSharedPreferences("foxtv", Context.MODE_PRIVATE);
+        final String url = String.format(Locale.US,
+                "https://api.open-meteo.com/v1/forecast?latitude=%.3f&longitude=%.3f"
+                        + "&current=temperature_2m,weather_code,is_day"
+                        + "&hourly=temperature_2m,weather_code,is_day"
+                        + "&daily=weather_code,temperature_2m_max,temperature_2m_min&forecast_days=6&timezone=auto",
+                s.getFloat("w.lat", 0), s.getFloat("w.lon", 0));
+        Net.async(() -> {
+            JSONObject o = new JSONObject(Net.get(url));
+            List<Sheet.Row> rows = new java.util.ArrayList<>();
+            JSONObject cur = o.getJSONObject("current");
+            int code = cur.optInt("weather_code");
+            rows.add(Sheet.Row.data(icon(code, cur.optInt("is_day", 1) == 1), L.en ? "Now" : "Jetzt",
+                    Math.round(cur.optDouble("temperature_2m")) + "°  ·  " + name(code)));
+            // The next hours: find the current hour, then every third one.
+            JSONObject h = o.getJSONObject("hourly");
+            org.json.JSONArray times = h.getJSONArray("time");
+            String nowHour = cur.optString("time").length() >= 13 ? cur.optString("time").substring(0, 13) : "";
+            int at = 0;
+            for (int i = 0; i < times.length(); i++) if (times.getString(i).startsWith(nowHour)) at = i;
+            for (int k = 1; k <= 3; k++) {
+                int i = at + 3 * k;
+                if (i >= times.length()) break;
+                int hc = h.getJSONArray("weather_code").optInt(i);
+                String hour = times.getString(i).substring(11, 13);
+                rows.add(Sheet.Row.data(icon(hc, h.getJSONArray("is_day").optInt(i, 1) == 1),
+                        L.en ? hour + ":00" : Integer.parseInt(hour) + " Uhr",
+                        Math.round(h.getJSONArray("temperature_2m").optDouble(i)) + "°  ·  " + name(hc)));
+            }
+            // Four days.
+            JSONObject d = o.getJSONObject("daily");
+            org.json.JSONArray days = d.getJSONArray("time");
+            java.text.SimpleDateFormat in = new java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US);
+            java.text.SimpleDateFormat out = new java.text.SimpleDateFormat("EEEE", Locale.getDefault());
+            for (int i = 0; i < Math.min(4, days.length()); i++) {
+                int dc = d.getJSONArray("weather_code").optInt(i);
+                String day = i == 0 ? (L.en ? "Today" : "Heute") : i == 1 ? (L.en ? "Tomorrow" : "Morgen")
+                        : out.format(in.parse(days.getString(i)));
+                rows.add(Sheet.Row.data(icon(dc, true), day,
+                        Math.round(d.getJSONArray("temperature_2m_max").optDouble(i)) + "° / "
+                                + Math.round(d.getJSONArray("temperature_2m_min").optDouble(i)) + "°"));
+            }
+            return rows;
+        }, done);
+    }
+
+    /** A short word for a WMO weather code. */
+    private static String name(int wmo) {
+        boolean en = L.en;
+        switch (kind(wmo)) {
+            case 0: return en ? "Clear" : "Klar";
+            case 1: return wmo == 1 ? (en ? "Mostly clear" : "Heiter") : wmo == 2 ? (en ? "Partly cloudy" : "Wolkig")
+                    : (en ? "Overcast" : "Bedeckt");
+            case 2: return en ? "Fog" : "Nebel";
+            case 4: return en ? "Snow" : "Schnee";
+            case 5: return en ? "Thunderstorm" : "Gewitter";
+            default:
+                if (wmo >= 51 && wmo <= 57) return en ? "Drizzle" : "Niesel";
+                if (wmo >= 80 && wmo <= 82) return en ? "Showers" : "Schauer";
+                return en ? "Rain" : "Regen";
+        }
+    }
+
     /** Places matching a name, as "name|lat|lon|label" items for the options. */
     static void search(final String name, Consumer<List<Hue.Item>> done) {
         Net.async(() -> {
@@ -121,7 +197,7 @@ final class Weather extends View {
         Drawable d = home.getDrawable(icon(code, day));
         if (d != null) {
             d = d.mutate();
-            d.setTint(0xE6FFFFFF);
+            d.setTint(ink);
             d.setBounds(0, y, size, y + size);
             d.draw(c);
         }

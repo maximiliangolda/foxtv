@@ -149,6 +149,8 @@ cmd_install() {
   sh_ dumpsys deviceidle whitelist +$PKG >/dev/null 2>&1 || true
   # "Licht folgt Bild": einmal erlauben, damit Fire OS nicht bei jedem Start nachfragt.
   sh_ appops set $PKG PROJECT_MEDIA allow >/dev/null 2>&1 || true
+  # App-Größen im App-Menü (☰): Android nennt sie nur mit Nutzungszugriff.
+  sh_ appops set $PKG GET_USAGE_STATS allow >/dev/null 2>&1 || true
 
   # Amazon's screensaver (photos, Ambient Experience on the 4K Max) stays unless asked otherwise.
   if ask_no "Bildschirmschoner auf die FoxTV OLED-Uhr umstellen? (Nein = Amazons Ambient/Fotos bleibt)"; then
@@ -250,6 +252,8 @@ cmd_update() {
   row "HOME-Taste → FoxTV" "an"
   # "Licht folgt Bild": einmal erlauben, damit Fire OS nicht bei jedem Start nachfragt.
   sh_ appops set $PKG PROJECT_MEDIA allow >/dev/null 2>&1 || true
+  # App-Größen im App-Menü (☰): Android nennt sie nur mit Nutzungszugriff.
+  sh_ appops set $PKG GET_USAGE_STATS allow >/dev/null 2>&1 || true
   # AirPlay-Empfänger: nicht mehr mit dem Fernseher starten (FoxTV startet ihn bei Bedarf).
   if [[ -n $(sh_ pm path io.github.jqssun.airplay 2>/dev/null) ]]; then
     sh_ am broadcast -n io.github.jqssun.airplay/.SettingsReceiver -a io.github.jqssun.airplay.SET_SETTING \

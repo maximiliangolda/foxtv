@@ -29,7 +29,16 @@ final class Sheet extends FrameLayout {
         final Runnable ok;
         final Supplier<String> value;
         final IntConsumer step;
-        boolean info;
+        boolean info, data;
+        int icon;
+
+        /** A fact to read with a symbol, its value on the right (the forecast); OK does nothing. */
+        static Row data(int icon, String label, String value) {
+            Row r = new Row(label, null, () -> value, null);
+            r.data = true;
+            r.icon = icon;
+            return r;
+        }
 
         /** A line of text to read, e.g. a step of an instruction; OK does nothing. */
         static Row info(String text) {
@@ -212,7 +221,7 @@ final class Sheet extends FrameLayout {
         for (int i = 0; i < rows.size(); i++) {
             View v = rowView(rows.get(i));
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
-            boolean info = rows.get(i).info, prevInfo = i > 0 && rows.get(i - 1).info;
+            boolean info = rows.get(i).info || rows.get(i).data, prevInfo = i > 0 && (rows.get(i - 1).info || rows.get(i - 1).data);
             lp.topMargin = i == 0 ? 0 : info != prevInfo ? home.px(14) : home.px(2);
             list.addView(v, lp);
         }
@@ -458,6 +467,26 @@ final class Sheet extends FrameLayout {
             v.setClickable(false);
             v.setPadding(home.px(16), home.px(4), home.px(16), home.px(4));
             v.addView(label, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));
+            return v;
+        } else if (row.data) {
+            // A line of the forecast: symbol, label, value, all readable; nothing to press.
+            v.setFocusable(false);
+            v.setClickable(false);
+            v.setPadding(home.px(16), home.px(9), home.px(16), home.px(9));
+            if (row.icon != 0) {
+                android.widget.ImageView iv = new android.widget.ImageView(home);
+                iv.setImageResource(row.icon);
+                iv.setColorFilter(0xE6FFFFFF);
+                LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(home.px(22), home.px(22));
+                ilp.rightMargin = home.px(14);
+                v.addView(iv, ilp);
+            }
+            label.setSingleLine();
+            v.addView(label, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));
+            TextView val = Ui.style(new TextView(home), Ui.medium, 17, 0xCCFFFFFF);
+            val.setSingleLine();
+            val.setText(L.s(row.value.get()));
+            v.addView(val);
             return v;
         } else {
             label.setSingleLine();

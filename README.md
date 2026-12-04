@@ -22,7 +22,8 @@ Launcher, Uhr-Bildschirmschoner), mit eigenem Design für OLED-Fernseher.
 
 - **157 KB**, reines Java, keine Bibliotheken (davon ~64 KB für die Schrift Inter).
 - **Eine Berechtigung: Internet** – und nur für zwei Ziele (alles in `Net.java`): die **Hue Bridge im
-  Heimnetz** und **Open-Meteo** fürs Wetter (nur die Koordinaten deines Orts, höchstens alle 30 Min.).
+  Heimnetz** und **Open-Meteo** fürs Wetter (nur die Koordinaten deines Orts, höchstens alle 30 Min. und
+  wenn du die Vorhersage öffnest).
   Keine Analyse, kein Konto, keine anderen Server, kein Speicherzugriff.
   Prüfen: `aapt2 dump permissions launcher/build/foxtv-home.apk`
 - **OLED-Design:** reines Schwarz als Basis (Pixel aus), darüber ein weicher Farbverlauf aus der
@@ -65,7 +66,10 @@ Launcher, Uhr-Bildschirmschoner), mit eigenem Design für OLED-Fernseher.
   [jqssun/android-airplay-server](https://github.com/jqssun/android-airplay-server) (`./foxtv.sh airplay`),
   Android-Handys per Fire-TV-Bildschirmspiegelung, YouTube/Netflix wie gewohnt per Cast-Symbol.
 - **App-Ordner:** ☰ auf einer App › „In Ordner legen“ – jeder Ordner wird eine eigene Reihe.
-- **Wetter** neben der Uhr (Optionen › Wetter › Ort suchen).
+- **Wetter** neben der Uhr (Optionen › Wetter › Ort suchen). Die Pille lässt sich anwählen (rechts neben
+  den Einstellungen): OK zeigt die nächsten Stunden und vier Tage.
+- **Speicher:** Optionen zeigen den freien Platz, das App-Menü (☰) die Größe der App samt Daten und Cache
+  (dafür erlaubt `foxtv.sh` einmalig den Nutzungszugriff).
 - **Hilfe zu den Pro-Tasten 1 & 2** in den Optionen.
 - **App-Suche** (Lupe oben): Namen eintippen, App starten. Filme & Serien weiter per Mikrofon-Taste.
 - **Hintergründe:** Ambient, Farbverlauf, Schwarz – und für Nicht-OLED-Fernseher Graphit, Schiefer, Mitternacht.

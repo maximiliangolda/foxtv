@@ -233,6 +233,7 @@ public final class Home extends Activity {
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPadding(px(48), 0, px(48), 0);
         bar.setClipChildren(false);
+        bar.setClipToPadding(false);          // the chosen weather pill grows into the margin
         TextClock date = Ui.style(new TextClock(this), Ui.medium, 16, 0xB3FFFFFF);
         String datePattern = DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEEdMMMM");
         date.setFormat12Hour(datePattern);
@@ -268,6 +269,23 @@ public final class Home extends Activity {
         LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(-2, px(40));
         sLp.leftMargin = px(18);
         bar.addView(status, sLp);
+        // The pill can be chosen like a button (right of the settings): OK shows the forecast.
+        status.setFocusable(true);
+        status.setClickable(true);
+        status.setOnClickListener(v -> forecast());
+        status.setOnFocusChangeListener((v, f) -> {
+            pill.setColor(f ? 0xFFF5F5F7 : 0x1FFFFFFF);
+            weather.setInk(f ? 0xFF0A0A0C : 0xE6FFFFFF);
+            clock.setTextColor(f ? 0xFF0A0A0C : Color.WHITE);
+            v.animate().scaleX(f ? 1.06f : 1f).scaleY(f ? 1.06f : 1f).setDuration(160).start();
+            if (f) {
+                ambient.show(null, 0);
+                current = null;
+                boolean has = apps.prefs.contains("w.lat");
+                setShelf(has ? apps.prefs.getString("w.name", "Wetter") : "Wetter", has ? "Vorhersage" : "Ort wählen");
+                glide(scroll, "scrollY", 0);
+            }
+        });
         content.addView(bar);
 
         // Top shelf: the focused app.
@@ -676,7 +694,8 @@ public final class Home extends Activity {
         }));
         rows.add(new Sheet.Row("App-Info", () -> open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                 Uri.fromParts("package", a.pkg, null)))));
-        sheet.open(a.label, describe(a), rows);
+        String size = appSize(a.pkg);
+        sheet.open(a.label, describe(a) + (size != null ? "  ·  " + size : ""), rows);
     }
 
     private void startMove(App a) {
@@ -729,6 +748,7 @@ public final class Home extends Activity {
         rows.add(Sheet.Row.link("Wetter", apps.prefs.getString("w.name", "Aus"), this::weatherMenu));
         rows.add(Sheet.Row.link(L.en ? "Folders" : "Ordner", String.valueOf(apps.folderNames().size()), this::foldersMenu));
         rows.add(Sheet.Row.link("Ausgeblendet", String.valueOf(apps.hidden.size()), this::hiddenApps));
+        rows.add(Sheet.Row.link("Speicher", freeSpace(), this::fireSettings));
         rows.add(new Sheet.Row("Verlauf löschen", () -> {
             apps.prefs.edit().remove("recent").apply();
             refresh();
@@ -767,6 +787,51 @@ public final class Home extends Activity {
         if (current != null) showAmbient(current.app);
         // The frosted menu shows the screen behind it: capture it again once the new look is in.
         if (sheet != null && sheet.isOpen()) getWindow().getDecorView().postDelayed(sheet::frost, 900);
+    }
+
+    /** The forecast for the weather place; without a place, choosing one. */
+    private void forecast() {
+        if (!apps.prefs.contains("w.lat")) {
+            weatherMenu();
+            return;
+        }
+        final String place = apps.prefs.getString("w.name", "");
+        sheet.open(place, L.s("Vorhersage"), new ArrayList<Sheet.Row>());
+        Weather.forecast(this, rows -> {
+            if (!sheet.isOpen() || !place.equals(sheet.heading())) return;
+            if (rows == null) {
+                rows = new ArrayList<>();
+                rows.add(Sheet.Row.info("Keine Verbindung"));
+            }
+            sheet.refill(rows);
+        });
+    }
+
+    /** Free space on the device, e.g. "3,2 GB frei". */
+    private String freeSpace() {
+        android.os.StatFs fs = new android.os.StatFs(android.os.Environment.getDataDirectory().getPath());
+        return android.text.format.Formatter.formatShortFileSize(this, fs.getAvailableBytes()) + (L.en ? " free" : " frei");
+    }
+
+    /**
+     * An app's size (program, data and cache), or null when Android does not tell: it needs the
+     * usage-access permission, which foxtv.sh grants. Called by reflection, as this build targets
+     * an Android version from before the storage-statistics API.
+     */
+    private String appSize(String pkg) {
+        try {
+            Object ssm = getSystemService("storagestats");
+            java.util.UUID uuid = (java.util.UUID) android.os.storage.StorageManager.class.getField("UUID_DEFAULT").get(null);
+            Object st = ssm.getClass().getMethod("queryStatsForPackage", java.util.UUID.class, String.class,
+                    android.os.UserHandle.class).invoke(ssm, uuid, pkg, android.os.Process.myUserHandle());
+            long bytes = 0;
+            for (String m : new String[] {"getAppBytes", "getDataBytes", "getCacheBytes"}) {
+                bytes += (Long) st.getClass().getMethod(m).invoke(st);
+            }
+            return android.text.format.Formatter.formatShortFileSize(this, bytes);
+        } catch (Exception | LinkageError e) {
+            return null;
+        }
     }
 
     private void hiddenApps() {
