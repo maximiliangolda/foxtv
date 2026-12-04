@@ -182,6 +182,8 @@ final class Sheet extends FrameLayout {
         title.setText(L.s(heading));
         hint.setText(L.s(sub));
         hint.setVisibility(sub == null ? GONE : VISIBLE);
+        // Without a subtitle the title keeps the same distance to the first row.
+        if (sub == null) title.setPadding(title.getPaddingLeft(), 0, title.getPaddingRight(), hint.getPaddingBottom());
         fill(rows);
         placed = false;
         if (!open) {
