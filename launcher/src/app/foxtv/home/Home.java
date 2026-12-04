@@ -428,6 +428,8 @@ public final class Home extends Activity {
 
     private void artReady(App a) {
         for (Tile t : tiles) if (t.app == a) t.invalidate();
+        // Remembered for "Licht folgt Bild": with copy-protected video the lamps take this colour.
+        if (a.color != 0 && apps.prefs.getInt("color." + a.pkg, 0) != a.color) apps.prefs.edit().putInt("color." + a.pkg, a.color).apply();
         if (current != null && current.app == a) showAmbient(a);
     }
 
@@ -520,7 +522,7 @@ public final class Home extends Activity {
         String sub = c == optionsChip ? "Startseite anpassen"
                 : c == castChip ? "Vom Handy auf den Fernseher"
                 : c == searchChip ? "Apps nach Namen finden"
-                : c == lightChip ? (Hue.paired(this) ? apps.prefs.getString("hue.roomName", "Philips Hue") : "Philips Hue verbinden")
+                : c == lightChip ? (Hue.paired(this) ? apps.prefs.getString("hue.roomName", Hue.ha(this) ? "Home Assistant" : "Philips Hue") : "Hue oder Home Assistant")
                 : "Fire TV-Einstellungen";
         setShelf(c.name, sub);
         glide(scroll, "scrollY", 0);
@@ -1156,7 +1158,7 @@ public final class Home extends Activity {
                 d -> apps.prefs.edit().putInt("hue.when", clamp(apps.prefs.getInt("hue.when", 0) + d, 2)).apply()));
         rows.add(Sheet.Row.link("Beim Schauen", sceneName("hue.watch", "Aus"), () -> hueChoose("hue.watch", knownScenes(scenes), true)));
         rows.add(Sheet.Row.link("Startseite", sceneName("hue.home", "Wie vorher"), () -> hueChoose("hue.home", knownScenes(scenes), false)));
-        rows.add(Sheet.Row.link("Raum", roomName, this::hueRooms));
+        rows.add(Sheet.Row.link(Hue.ha(this) ? "Bereich" : "Raum", roomName, this::hueRooms));
         rows.add(new Sheet.Row("Trennen", () -> {
             Hue.unpair(this);
             sceneCache = null;
@@ -1228,6 +1230,13 @@ public final class Home extends Activity {
      * entertainment area from the Hue app, and the permission to read the screen.
      */
     private void hueSyncSetup() {
+        if (Hue.ha(this)) {
+            // Home Assistant: the room's lamps take one colour; no entertainment area needed.
+            apps.prefs.edit().putString("hue.watch", Hue.SCREEN).remove("hue.entName").apply();
+            askCapture(true);
+            light();
+            return;
+        }
         if (!Hue.canStream(this)) {
             List<Sheet.Row> rows = new ArrayList<>();
             rows.add(Sheet.Row.info("Einmal neu koppeln, dann geht es"));
@@ -1298,7 +1307,8 @@ public final class Home extends Activity {
     }
 
     private void hueRooms() {
-        sheet.open("Raum", null, new ArrayList<Sheet.Row>());
+        final boolean ha = Hue.ha(this);
+        sheet.open(ha ? "Bereich" : "Raum", null, new ArrayList<Sheet.Row>());
         Hue.rooms(this, rooms -> {
             if (!sheet.isOpen()) return;
             List<Sheet.Row> rows = new ArrayList<>();
@@ -1313,7 +1323,7 @@ public final class Home extends Activity {
                     }));
                 }
             }
-            sheet.open("Raum", "Raum oder Zone", rows);
+            sheet.open(ha ? "Bereich" : "Raum", ha ? "Bereich mit Lampen" : "Raum oder Zone", rows);
         sheet.back(this::light);
         });
     }
@@ -1325,6 +1335,7 @@ public final class Home extends Activity {
             List<Sheet.Row> rows = new ArrayList<>();
             for (final String ip : ips) rows.add(Sheet.Row.link("Hue Bridge", ip, () -> huePair(ip)));
                         rows.add(new Sheet.Row("IP-Adresse eingeben …", () -> sheet.input("Hue Bridge", "IP-Adresse", "", ip -> huePair(ip))));
+            rows.add(Sheet.Row.info("Home Assistant: am PC ./foxtv.sh homeassistant"));
             sheet.open("Philips Hue", ips.isEmpty() ? "Keine Bridge gefunden" : null, rows);
         });
     }

@@ -23,9 +23,9 @@ English: Options › Language. On a Fire TV you see your own apps with their ban
 
 ## What FoxTV is
 
-- **178 KB**, plain Java, no libraries (about 64 KB of it is the Inter font).
-- **One permission: Internet**, and only for two destinations (all in `Net.java`): the **Hue Bridge on
-  your home network** and **Open-Meteo** for the weather (only your place's coordinates, at most every
+- **186 KB**, plain Java, no libraries (about 64 KB of it is the Inter font).
+- **One permission: Internet**, and only for these destinations (all in `Net.java`): the **Hue Bridge** or
+  **Home Assistant on your home network** and **Open-Meteo** for the weather (only your place's coordinates, at most every
   30 minutes and when you open the forecast).
   No analytics, no account, no other servers, no storage access.
   Check it: `aapt2 dump permissions launcher/build/foxtv-home.apk`
@@ -63,6 +63,14 @@ English: Options › Language. On a Fire TV you see your own apps with their ban
   protection (YouTube, public broadcasters' apps, Plex/Jellyfin/Kodi, AirPlay, games); Netflix, Prime
   Video, Disney+ & co. give any screen capture only black, so the room stays dark like a cinema. For
   those, the Hue Play HDMI Sync Box is the way. If you paired before version 1.5, pair once more for this.
+  When an app shows only black because of copy protection, after 3 seconds the light takes on the app's
+  own color, dimmed (Netflix red, Disney+ blue …).
+- **Home Assistant instead of a Hue Bridge** (`./foxtv.sh homeassistant`, address and long-lived access
+  token): FoxTV then controls the lamps of a Home Assistant area – Zigbee, Matter, IKEA, Hue, WLED and
+  anything else Home Assistant knows. Scenes, lights on/off and the whole cinema automation work the
+  same; "light follows picture" gives all lamps one shared color there, at most twice a second, so the
+  Zigbee network is not flooded. Other Zigbee lamps paired directly to the Hue Bridge work anyway;
+  "light follows picture" over Hue Entertainment needs entertainment-capable Hue lamps.
 - **Cast** (screen icon at the top): iPhone/iPad via **AirPlay** with the open-source receiver
   [jqssun/android-airplay-server](https://github.com/jqssun/android-airplay-server) (`./foxtv.sh airplay`),
   Android phones via Fire TV screen mirroring, YouTube/Netflix as usual via the cast icon.
@@ -127,6 +135,7 @@ Or one at a time:
 | `./foxtv.sh privacy` | ad ID and usage data off, block protected Amazon services in the background, optional **Private DNS** |
 | `./foxtv.sh update` | install a new FoxTV version – favorites, folders, Hue and weather stay |
 | `./foxtv.sh airplay` | install the AirPlay receiver for iPhone/iPad (from F-Droid, signature is checked) |
+| `./foxtv.sh homeassistant` | connect Home Assistant as the light source (address and token, checked at once) |
 | `./foxtv.sh status` | current state |
 | `./foxtv.sh undo` | everything back exactly (from `backup/<serial>.state`) |
 
@@ -183,6 +192,8 @@ launcher/src/…/Guard.java     HOME takeover (ported from dumbtv)
 launcher/src/…/Hue.java       Philips Hue: pairing, rooms, scenes, cinema automation, sunset
 launcher/src/…/HueSync.java   light follows picture: 64×36 capture, color per lamp
 launcher/src/…/Dtls.java      small DTLS 1.2 PSK client for the Hue Entertainment API
+launcher/src/…/Ha.java        Home Assistant: areas, scenes, lamps (REST API)
+launcher/src/…/HaSetup.java   takes address and token from foxtv.sh (adb only)
 launcher/src/…/Weather.java   weather (Open-Meteo) and its icons
 launcher/src/…/Net.java       the only network code (Hue Bridge, Open-Meteo)
 ```

@@ -22,9 +22,9 @@ Launcher), mit eigenem Design für OLED-Fernseher.
 
 ## Was FoxTV ist
 
-- **178 KB**, reines Java, keine Bibliotheken (davon ~64 KB für die Schrift Inter).
-- **Eine Berechtigung: Internet** – und nur für zwei Ziele (alles in `Net.java`): die **Hue Bridge im
-  Heimnetz** und **Open-Meteo** fürs Wetter (nur die Koordinaten deines Orts, höchstens alle 30 Min. und
+- **186 KB**, reines Java, keine Bibliotheken (davon ~64 KB für die Schrift Inter).
+- **Eine Berechtigung: Internet** – und nur für diese Ziele (alles in `Net.java`): die **Hue Bridge** bzw.
+  **Home Assistant im Heimnetz** und **Open-Meteo** fürs Wetter (nur die Koordinaten deines Orts, höchstens alle 30 Min. und
   wenn du die Vorhersage öffnest).
   Keine Analyse, kein Konto, keine anderen Server, kein Speicherzugriff.
   Prüfen: `aapt2 dump permissions launcher/build/foxtv-home.apk`
@@ -62,7 +62,14 @@ Launcher), mit eigenem Design für OLED-Fernseher.
   verschlüsselt (DTLS), ohne Zusatzbibliothek. Gilt für Apps ohne Kopierschutz (YouTube, Mediatheken,
   Plex/Jellyfin/Kodi, AirPlay, Spiele); Netflix, Prime Video, Disney+ & Co. liefern jeder Bildaufnahme
   nur Schwarz, dort bleibt es dunkel wie im Kino. Für diese ist die Hue Play HDMI Sync Box der Weg.
-  Wer vor Version 1.5 gekoppelt hat, koppelt dafür einmal neu.
+  Wer vor Version 1.5 gekoppelt hat, koppelt dafür einmal neu. Zeigt eine App wegen Kopierschutz nur
+  Schwarz, nimmt das Licht nach 3 Sekunden gedimmt die Farbe der App an (Netflix rot, Disney+ blau …).
+- **Home Assistant statt Hue Bridge** (`./foxtv.sh homeassistant`, Adresse und langlebiges Zugriffstoken):
+  dann steuert FoxTV die Lampen eines Bereichs aus Home Assistant – Zigbee, Matter, IKEA, Hue, WLED und
+  alles andere, was Home Assistant kennt. Szenen, Licht an/aus und die ganze Kino-Automatik funktionieren
+  gleich; „Licht folgt Bild“ gibt dort allen Lampen eine gemeinsame Farbe, höchstens zweimal pro Sekunde,
+  damit das Zigbee-Netz nicht überlastet. Andere Zigbee-Lampen direkt an der Hue Bridge funktionieren
+  ohnehin; „Licht folgt Bild“ über Hue Entertainment braucht entertainment-fähige Hue-Lampen.
 - **Streamen** (Bildschirm-Symbol oben): iPhone/iPad per **AirPlay** über den quelloffenen Empfänger
   [jqssun/android-airplay-server](https://github.com/jqssun/android-airplay-server) (`./foxtv.sh airplay`),
   Android-Handys per Fire-TV-Bildschirmspiegelung, YouTube/Netflix wie gewohnt per Cast-Symbol.
@@ -127,6 +134,7 @@ Oder einzeln:
 | `./foxtv.sh privacy` | Werbe-ID/Nutzungsdaten aus, geschützte Amazon-Dienste im Hintergrund sperren, optional **Private DNS** |
 | `./foxtv.sh update` | neue FoxTV-Version einspielen – Favoriten, Ordner, Hue, Wetter bleiben |
 | `./foxtv.sh airplay` | AirPlay-Empfänger fürs iPhone/iPad installieren (von F-Droid, Signatur wird geprüft) |
+| `./foxtv.sh homeassistant` | Home Assistant als Lichtquelle verbinden (Adresse und Token, wird sofort geprüft) |
 | `./foxtv.sh status` | aktueller Stand |
 | `./foxtv.sh undo` | alles exakt zurück (aus `backup/<Seriennummer>.state`) |
 
@@ -177,6 +185,8 @@ launcher/src/…/Guard.java     HOME-Übernahme (Port aus dumbtv)
 launcher/src/…/Hue.java       Philips Hue: Koppeln, Räume, Szenen, Kino-Automatik, Sonnenuntergang
 launcher/src/…/HueSync.java   Licht folgt Bild: Bildaufnahme 64×36, Farben je Lampe
 launcher/src/…/Dtls.java      kleiner DTLS-1.2-PSK-Client für die Hue Entertainment API
+launcher/src/…/Ha.java        Home Assistant: Bereiche, Szenen, Lampen (REST-API)
+launcher/src/…/HaSetup.java   nimmt Adresse und Token von foxtv.sh entgegen (nur über adb)
 launcher/src/…/Weather.java   Wetter (Open-Meteo) und seine Symbole
 launcher/src/…/Net.java       der einzige Netzwerk-Code (Hue Bridge, Open-Meteo)
 ```

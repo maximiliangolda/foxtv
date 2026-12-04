@@ -50,9 +50,18 @@ final class Hue {
         return c.getSharedPreferences("foxtv", Context.MODE_PRIVATE);
     }
 
+    /** A light source is set up: a Hue Bridge, or Home Assistant (see {@link Ha}). */
     static boolean paired(Context c) {
-        return !prefs(c).getString("hue.key", "").isEmpty();
+        return ha(c) || !prefs(c).getString("hue.key", "").isEmpty();
     }
+
+    /** True when Home Assistant, not a Hue Bridge, provides the lights. */
+    static boolean ha(Context c) {
+        return "ha".equals(prefs(c).getString("light.source", "")) && Ha.configured(c);
+    }
+
+    /** The app being watched (for the colour "Licht folgt Bild" falls back to with copy-protected video). */
+    static volatile String watching = "";
 
     private static String base(Context c) {
         return "https://" + prefs(c).getString("hue.ip", "") + "/clip/v2/resource/";
@@ -81,7 +90,7 @@ final class Hue {
 
     /** True once paired with the key the entertainment stream needs (older pairings lack it). */
     static boolean canStream(Context c) {
-        return !prefs(c).getString("hue.clientkey", "").isEmpty();
+        return ha(c) || !prefs(c).getString("hue.clientkey", "").isEmpty();
     }
 
     /** Entertainment areas, set up in the Hue app; extra is the number of lamps. */
@@ -164,7 +173,7 @@ final class Hue {
             if (first.has("success")) {
                 JSONObject ok = first.getJSONObject("success");
                 // The client key is the secret for the entertainment stream ("Licht folgt Bild").
-                prefs(c).edit().putString("hue.ip", ip).putString("hue.key", ok.getString("username"))
+                prefs(c).edit().putString("light.source", "hue").putString("hue.ip", ip).putString("hue.key", ok.getString("username"))
                         .putString("hue.clientkey", ok.optString("clientkey", ""))
                         .putString("hue.pin", pin[0]).apply();
                 return "";
@@ -176,14 +185,18 @@ final class Hue {
 
     static void unpair(Context c) {
         SharedPreferences.Editor e = prefs(c).edit();
-        for (String k : prefs(c).getAll().keySet()) if (k.startsWith("hue.")) e.remove(k);
-        e.apply();
+        for (String k : prefs(c).getAll().keySet()) if (k.startsWith("hue.") || k.startsWith("ha.")) e.remove(k);
+        e.remove("light.source").apply();
     }
 
     // ------------------------------------------------------------ rooms, scenes, lights
 
     /** Rooms and zones; extra is the id of their grouped_light, which switches them. */
     static void rooms(final Context c, Consumer<List<Item>> done) {
+        if (ha(c)) {
+            Ha.rooms(c, done);
+            return;
+        }
         Net.async(() -> {
             List<Item> out = new ArrayList<>();
             for (String type : new String[] {"room", "zone"}) {
@@ -206,6 +219,10 @@ final class Hue {
 
     /** Scenes of a room or zone (by its id). */
     static void scenes(final Context c, final String group, Consumer<List<Item>> done) {
+        if (ha(c)) {
+            Ha.scenes(c, group, done);
+            return;
+        }
         Net.async(() -> {
             List<Item> out = new ArrayList<>();
             JSONArray data = new JSONObject(call(c, "GET", "scene", null)).getJSONArray("data");
@@ -222,10 +239,18 @@ final class Hue {
     }
 
     static void recall(final Context c, final String scene) {
+        if (ha(c)) {
+            Ha.recall(c, scene);
+            return;
+        }
         Net.async(() -> call(c, "PUT", "scene/" + scene, "{\"recall\":{\"action\":\"active\"}}"), r -> {});
     }
 
     static void lights(final Context c, final boolean on) {
+        if (ha(c)) {
+            Ha.lights(c, on);
+            return;
+        }
         final String light = prefs(c).getString("hue.light", "");
         if (light.isEmpty()) return;
         Net.async(() -> call(c, "PUT", "grouped_light/" + light, "{\"on\":{\"on\":" + on + "}}"), r -> {});
@@ -257,6 +282,23 @@ final class Hue {
             // Remember every lamp of the room exactly as it is, then dim for watching. A dark
             // room stays dark: a scene would otherwise switch the light on for the film.
             final String action = p.getString("hue.watch", "off");
+            watching = pkg;
+            if (ha(c)) {
+                Net.async(() -> {
+                    boolean anyOn = true;
+                    try {
+                        anyOn = Ha.onLamps(c).length() > 0;
+                        Ha.snapshot(c);
+                        p.edit().putString("hue.snap", "ha").apply();
+                    } catch (Exception e) {
+                        p.edit().remove("hue.snap").apply();
+                    }
+                    if (anyOn && action.equals(SCREEN)) HueSync.start(c);
+                    else if (anyOn) Ha.apply(c, action);
+                    return Boolean.TRUE;
+                }, r -> {});
+                return;
+            }
             Net.async(() -> {
                 boolean anyOn = true;
                 try {
@@ -285,12 +327,14 @@ final class Hue {
             // Back as before; also after FoxTV was restarted while an app played. With
             // "Kachelfarbe" this brings back brightness and on/off first; Home then tints it.
             if (!snap.isEmpty()) Net.async(() -> {
-                restore(c, new JSONArray(snap));
+                if (snap.equals("ha")) Ha.restore(c);
+                else restore(c, new JSONArray(snap));
                 return Boolean.TRUE;
             }, r -> {});
         } else if (!first && !action.equals(KEEP)) {
             Net.async(() -> {
-                apply(c, action);
+                if (ha(c)) Ha.apply(c, action);
+                else apply(c, action);
                 return Boolean.TRUE;
             }, r -> {});
         }
@@ -312,6 +356,10 @@ final class Hue {
         if (pendingFollow[0] != null) MAIN.removeCallbacks(pendingFollow[0]);
         pendingFollow[0] = () -> Net.async(() -> {
             if (state == 2) return Boolean.FALSE;                         // an app started meanwhile
+            if (ha(c)) {
+                Ha.tint(c, color);                                        // only lamps that are on
+                return Boolean.TRUE;
+            }
             // Only tint a light that is on: switched off (by hand or Alexa) it stays off.
             JSONArray d = new JSONObject(call(c, "GET", "grouped_light/" + light, null)).optJSONArray("data");
             if (d == null || d.length() == 0

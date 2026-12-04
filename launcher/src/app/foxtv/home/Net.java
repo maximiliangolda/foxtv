@@ -23,9 +23,11 @@ import javax.net.ssl.TrustManager;
 import javax.net.ssl.X509TrustManager;
 
 /**
- * The only network code in FoxTV. Two destinations, nothing else:
+ * The only network code in FoxTV. Three destinations, nothing else:
  *  - the Hue Bridge in the home network (HTTPS; its self-signed certificate is remembered when
  *    pairing and must match afterwards),
+ *  - Home Assistant in the home network, if set up (its address and token come from foxtv.sh;
+ *    with HTTPS its certificate is remembered on first use, like the bridge's),
  *  - Open-Meteo for the weather (normal HTTPS, no account, only the chosen place's coordinates).
  * No analytics, no other hosts.
  */
@@ -62,12 +64,22 @@ final class Net {
      * trusts exactly that certificate; an empty pin accepts the first one and stores it.
      */
     static String request(String method, String url, String body, String key, final String[] pin) throws IOException {
+        return send(method, url, body, key == null ? null : "hue-application-key", key, pin, false);
+    }
+
+    /** A Home Assistant request: bearer token, and an HTTP error is an error (e.g. a wrong token). */
+    static String bearer(String method, String url, String body, String token, final String[] pin) throws IOException {
+        return send(method, url, body, "Authorization", "Bearer " + token, pin, true);
+    }
+
+    private static String send(String method, String url, String body, String header, String value,
+            final String[] pin, boolean strict) throws IOException {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         c.setConnectTimeout(4000);
         c.setReadTimeout(6000);
         c.setRequestMethod(method);
         c.setRequestProperty("Accept", "application/json");
-        if (key != null) c.setRequestProperty("hue-application-key", key);
+        if (header != null) c.setRequestProperty(header, value);
         if (pin != null && c instanceof HttpsURLConnection) pinTo((HttpsURLConnection) c, pin);
         if (body != null) {
             c.setDoOutput(true);
@@ -78,6 +90,10 @@ final class Net {
             }
         }
         int code = c.getResponseCode();
+        if (strict && code >= 400) {
+            c.disconnect();
+            throw new IOException("HTTP " + code);
+        }
         InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
         if (in == null) throw new IOException("HTTP " + code);
         ByteArrayOutputStream out = new ByteArrayOutputStream();

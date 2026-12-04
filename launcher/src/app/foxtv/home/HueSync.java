@@ -103,6 +103,10 @@ final class HueSync {
     // ---------------------------------------------------------------- the stream
 
     private static void stream(Context c, java.util.concurrent.atomic.AtomicBoolean on) throws Exception {
+        if (Hue.ha(c)) {
+            streamHa(c, on);
+            return;
+        }
         SharedPreferences p = Hue.prefs(c);
         String ent = p.getString("hue.ent", "");
         String clientKey = p.getString("hue.clientkey", "");
@@ -141,18 +145,20 @@ final class HueSync {
             int[] px = new int[W * H];
             int seq = 0;
             long next = SystemClock.uptimeMillis();
+            Protected drm = new Protected(p);
             while (on.get()) {
                 Image img = reader.acquireLatestImage();
                 if (img != null) {
                     read(img, px);
                     img.close();
                 }
+                boolean dark = drm.check(px);
                 byte[] msg = new byte[head.length + 7 * n];
                 System.arraycopy(head, 0, msg, 0, head.length);
                 msg[11] = (byte) seq++;
                 for (int i = 0; i < n; i++) {
-                    float[] rgb = average(px, weights[i]);
-                    vivid(rgb);
+                    float[] rgb = dark ? drm.color(0.25f) : average(px, weights[i]);
+                    if (!dark) vivid(rgb);
                     int o = head.length + 7 * i;
                     msg[o] = (byte) ids[i];
                     for (int k = 0; k < 3; k++) {
@@ -178,6 +184,95 @@ final class HueSync {
             } catch (Exception ignored) {
                 // the bridge also ends the stream by itself after 10 s without data
             }
+        }
+    }
+
+    /**
+     * Copy-protected video (Netflix, Prime Video …) reaches any screen capture as pure black, every
+     * pixel exactly zero. A film's dark scene is never that perfect for long, so after 3 s of it the
+     * lamps take the watched app's own colour, dimmed (Netflix red, Disney+ blue …), instead of
+     * going dark; warm white when FoxTV does not know the app's colour. A picture brings sync back.
+     */
+    private static final class Protected {
+        private final SharedPreferences p;
+        private long blackSince;
+
+        Protected(SharedPreferences p) {
+            this.p = p;
+        }
+
+        boolean check(int[] px) {
+            for (int v : px) {
+                if ((v & 0xFFFFFF) != 0) {
+                    blackSince = 0;
+                    return false;
+                }
+            }
+            long now = SystemClock.uptimeMillis();
+            if (blackSince == 0) blackSince = now;
+            return now - blackSince >= 3000;
+        }
+
+        float[] color(float level) {
+            int c = p.getInt("color." + Hue.watching, 0);
+            if (c == 0) c = 0xFFFFA050;                     // warm white
+            return new float[] {Color.red(c) / 255f * level, Color.green(c) / 255f * level, Color.blue(c) / 255f * level};
+        }
+    }
+
+    /**
+     * Home Assistant: one colour for the area's lamps, at most twice a second and only when it
+     * changed noticeably, so a Zigbee network is not flooded (Zigbee lamps cannot follow 25 changes
+     * a second anyway). Brightness follows the picture.
+     */
+    private static void streamHa(Context c, java.util.concurrent.atomic.AtomicBoolean on) throws Exception {
+        VirtualDisplay display = null;
+        ImageReader reader = null;
+        try {
+            reader = ImageReader.newInstance(W, H, PixelFormat.RGBA_8888, 2);
+            display = projection(c).createVirtualDisplay("FoxTV Licht", W, H, 80,
+                    DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, reader.getSurface(), null, null);
+            Log.i("foxtv", "Licht folgt Bild: Home Assistant");
+            int[] px = new int[W * H];
+            float[] even = new float[W * H];
+            java.util.Arrays.fill(even, 1f / (W * H));
+            Protected drm = new Protected(Hue.prefs(c));
+            int lastR = -1, lastG = -1, lastB = -1, lastBri = -1;
+            while (on.get()) {
+                Image img = reader.acquireLatestImage();
+                if (img != null) {
+                    read(img, px);
+                    img.close();
+                }
+                boolean dark = drm.check(px);
+                float[] rgb = dark ? drm.color(1f) : average(px, even);
+                int bri;
+                if (dark) {
+                    bri = 20;
+                } else {
+                    bri = Math.round(Math.max(rgb[0], Math.max(rgb[1], rgb[2])) * 100);
+                    vivid(rgb);
+                }
+                // Home Assistant takes the colour at full strength; brightness comes separately.
+                float top = Math.max(rgb[0], Math.max(rgb[1], rgb[2]));
+                int r = -1, g = -1, b = -1;                         // nearly black: keep the colour, dim only
+                if (top >= 0.02f) {
+                    r = Math.round(rgb[0] / top * 255);
+                    g = Math.round(rgb[1] / top * 255);
+                    b = Math.round(rgb[2] / top * 255);
+                }
+                if (Math.abs(r - lastR) + Math.abs(g - lastG) + Math.abs(b - lastB) > 24 || Math.abs(bri - lastBri) > 6) {
+                    Ha.picture(c, r, g, b, bri);
+                    lastR = r;
+                    lastG = g;
+                    lastB = b;
+                    lastBri = bri;
+                }
+                Thread.sleep(500);
+            }
+        } finally {
+            if (display != null) display.release();
+            if (reader != null) reader.close();
         }
     }
 

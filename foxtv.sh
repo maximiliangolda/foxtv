@@ -8,6 +8,7 @@
 #   ./foxtv.sh privacy        Datenschutz-Einstellungen, geschützte Dienste bremsen, Private DNS
 #   ./foxtv.sh update         neue FoxTV-Version bauen und einspielen (Einstellungen bleiben)
 #   ./foxtv.sh airplay        AirPlay-Empfänger fürs iPhone/iPad installieren (F-Droid, Open Source)
+#   ./foxtv.sh homeassistant  Home Assistant als Lichtquelle verbinden (statt Hue Bridge)
 #   ./foxtv.sh status         was gerade eingestellt ist
 #   ./foxtv.sh undo           alles zurück wie vorher (aus backup/<Seriennummer>.state)
 #
@@ -356,6 +357,35 @@ cmd_undo() {
   info "Zurückgesetzt."
 }
 
+cmd_homeassistant() {
+  need_device
+  say "Home Assistant als Lichtquelle"
+  info "Token: Home Assistant › dein Profil › Sicherheit › Langlebige Zugriffstokens › Token erstellen."
+  local url token host ip out
+  url=${HA_URL:-$(input "Adresse [http://homeassistant.local:8123]:")}
+  url=${url:-http://homeassistant.local:8123}
+  [[ $url == http* ]] || url="http://$url"
+  # .local-Namen kann Fire OS nicht auflösen: hier am PC in die IP-Adresse übersetzen.
+  host=$(printf '%s' "$url" | sed -E 's#^[a-zA-Z]+://([^/:]+).*#\1#')
+  if [[ $host == *.local ]]; then
+    ip=$(getent ahostsv4 "$host" 2>/dev/null | awk 'NR==1 {print $1}')
+    if [[ -n $ip ]]; then url=${url/$host/$ip}; row "$host" "$ip"
+    else info "$host nicht gefunden – bitte die IP-Adresse angeben."; return 1; fi
+  fi
+  if [[ -n ${HA_TOKEN:-} ]]; then token=$HA_TOKEN
+  else read -r -s -p "  Token (bleibt unsichtbar): " token </dev/tty; echo; fi
+  [[ -n $token ]] || { info "Abgebrochen."; return 1; }
+  out=$(sh_ am broadcast -n "$PKG/.HaSetup" -a "$PKG.HOME_ASSISTANT" --es url "$url" --es token "$token" 2>&1 \
+    | sed -n 's/.*data="\(.*\)".*/\1/p')
+  if [[ $out == ok ]]; then
+    row "Home Assistant" "verbunden ($url)"
+    info "Jetzt in FoxTV: Licht › Bereich wählen."
+  else
+    row "Home Assistant" "${out:-keine Antwort – FoxTV aktuell? ./foxtv.sh update}"
+    return 1
+  fi
+}
+
 cmd_all() {
   need_device
   ask "FoxTV installieren und HOME-Taste übernehmen?" && cmd_install
@@ -369,6 +399,7 @@ cmd_all() {
 case ${1:-} in
   connect) shift; cmd_connect "$@" ;;
   airplay) shift; cmd_airplay "$@" ;;
+  homeassistant) cmd_homeassistant ;;
   install|update|debloat|privacy|status|undo|all) "cmd_$1" ;;
-  *) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  *) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac
