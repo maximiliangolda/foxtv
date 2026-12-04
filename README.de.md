@@ -23,7 +23,8 @@ Launcher), mit eigenem Design für OLED-Fernseher.
 ## Was FoxTV ist
 
 - **186 KB**, reines Java, keine Bibliotheken (davon ~64 KB für die Schrift Inter).
-- **Eine Berechtigung: Internet** – und nur für diese Ziele (alles in `Net.java`): die **Hue Bridge** bzw.
+- **Zwei Berechtigungen:** *Wake Lock*, nur damit beim Ausschalten des Fernsehers das Licht noch
+  zurückgesetzt wird, bevor der Stick einschläft – und *Internet*, nur für diese Ziele (alles in `Net.java`): die **Hue Bridge** bzw.
   **Home Assistant im Heimnetz** und **Open-Meteo** fürs Wetter (nur die Koordinaten deines Orts, höchstens alle 30 Min. und
   wenn du die Vorhersage öffnest).
   Keine Analyse, kein Konto, keine anderen Server, kein Speicherzugriff.
@@ -55,7 +56,8 @@ Launcher), mit eigenem Design für OLED-Fernseher.
   Raum/Zone wählen, Szenen schalten, Licht an/aus. **Kino-Automatik:** beim Start einer App (nur
   Favoriten oder alle; AirPlay zählt immer; immer oder ab Sonnenuntergang bis -aufgang, berechnet für
   den Wetter-Ort, ohne Ort ab 18 Uhr) eine Szene oder Licht aus, zurück auf FoxTV „Wie vorher“,
-  „Kachelfarbe“ oder eine andere Szene. Ein dunkler Raum bleibt dunkel, und ausgeschaltetes Licht
+  „Kachelfarbe“ oder eine andere Szene – jeweils sanft über 3 Sekunden. Schaltest du den Fernseher
+  aus, kommt das Licht wie vorher zurück (oder geht aus, einstellbar). Ein dunkler Raum bleibt dunkel, und ausgeschaltetes Licht
   schaltet FoxTV nie von selbst ein. Das Zertifikat der Bridge wird beim Koppeln gemerkt und danach geprüft.
   **Licht folgt Bild** (unter „Beim Schauen“): die Lampen eines Entertainment-Bereichs aus der Hue-App
   nehmen 25-mal pro Sekunde die Farben an ihrer Stelle im Bild an – über die Hue Entertainment API,

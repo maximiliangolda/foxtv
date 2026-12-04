@@ -341,6 +341,47 @@ final class Hue {
     }
 
     static final String RESTORE = "restore", KEEP = "keep", SYNC = "sync", SCREEN = "screen";
+    /** The cinema automation glides instead of switching: like a cinema dimming its lights. */
+    static final int FADE_MS = 3000;
+    /** "Fernseher aus": what the light does when the TV is switched off. */
+    static final String[] OFF_VALUES = {RESTORE, "off", KEEP};
+    static final String[] OFF_NAMES = {"Wie vorher", "Licht aus", "Unverändert"};
+
+    /**
+     * The TV went off (the stick goes to sleep with it). Then the light does not stay dimmed for the
+     * night: back as before (default), off, or left alone. A short wake lock lets the commands leave
+     * before the stick sleeps.
+     */
+    static void onScreenOff(final Context c) {
+        final SharedPreferences p = prefs(c);
+        if (p.getInt("hue.auto", 0) == 0 || !paired(c)) return;
+        final String when = p.getString("hue.off", RESTORE);
+        final boolean watched = state == 2;
+        final String snap = p.getString("hue.snap", "");
+        final boolean now = p.getInt("hue.when", 0) == 0 || dark(p);
+        state = 0;                                           // on waking up, the next window decides anew
+        p.edit().remove("hue.snap").apply();
+        if (when.equals(KEEP) && !HueSync.active()) return;
+        final android.os.PowerManager.WakeLock wake = ((android.os.PowerManager) c.getSystemService(Context.POWER_SERVICE))
+                .newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "foxtv:light");
+        wake.acquire(10_000);
+        Net.async(() -> {
+            try {
+                if (HueSync.active()) HueSync.stopAndWait();
+                boolean ha = ha(c);
+                if (when.equals("off") && now) {
+                    if (ha) Ha.apply(c, "off");
+                    else apply(c, "off");
+                } else if (when.equals(RESTORE) && watched && !snap.isEmpty()) {
+                    if (snap.equals("ha")) Ha.restore(c);
+                    else restore(c, new JSONArray(snap));
+                }
+            } finally {
+                if (wake.isHeld()) wake.release();
+            }
+            return Boolean.TRUE;
+        }, r -> {});
+    }
 
     private static final Runnable[] pendingFollow = new Runnable[1];
 
@@ -397,9 +438,10 @@ final class Hue {
     private static void apply(Context c, String action) throws Exception {
         String light = prefs(c).getString("hue.light", "");
         if (action.equals("off") || action.equals("on")) {
-            if (!light.isEmpty()) call(c, "PUT", "grouped_light/" + light, "{\"on\":{\"on\":" + action.equals("on") + "}}");
+            if (!light.isEmpty()) call(c, "PUT", "grouped_light/" + light, "{\"on\":{\"on\":" + action.equals("on")
+                    + "},\"dynamics\":{\"duration\":" + FADE_MS + "}}");
         } else if (!action.isEmpty()) {
-            call(c, "PUT", "scene/" + action, "{\"recall\":{\"action\":\"active\"}}");
+            call(c, "PUT", "scene/" + action, "{\"recall\":{\"action\":\"active\",\"duration\":" + FADE_MS + "}}");
         }
     }
 
@@ -448,7 +490,8 @@ final class Hue {
     private static void restore(Context c, JSONArray snap) throws Exception {
         for (int i = 0; i < snap.length(); i++) {
             JSONObject st = snap.getJSONObject(i);
-            JSONObject body = new JSONObject().put("on", new JSONObject().put("on", st.optBoolean("on")));
+            JSONObject body = new JSONObject().put("on", new JSONObject().put("on", st.optBoolean("on")))
+                    .put("dynamics", new JSONObject().put("duration", FADE_MS));
             if (st.optBoolean("on")) {
                 if (st.has("bri")) body.put("dimming", new JSONObject().put("brightness", st.getDouble("bri")));
                 if (st.has("mirek")) {

@@ -69,6 +69,14 @@ public final class Guard extends AccessibilityService {
     private boolean onAmazonHome, pending;
     private long lastLaunch;
 
+    /** The TV went off: the light should not stay dimmed for the night (see Hue.onScreenOff). */
+    private final BroadcastReceiver screenOff = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context c, Intent i) {
+            Hue.onScreenOff(Guard.this);
+        }
+    };
+
     private final BroadcastReceiver screenOn = new BroadcastReceiver() {
         @Override
         public void onReceive(Context c, Intent i) {
@@ -167,6 +175,7 @@ public final class Guard extends AccessibilityService {
         ((WindowManager) getSystemService(WINDOW_SERVICE)).addView(view, lp);
         cover = view;
         registerReceiver(screenOn, new IntentFilter(Intent.ACTION_SCREEN_ON));
+        registerReceiver(screenOff, new IntentFilter(Intent.ACTION_SCREEN_OFF));
         handler.postDelayed(this::checkFront, 500);
         handler.postDelayed(this::checkFront, 3000);       // the receiver may open just after
     }
@@ -179,6 +188,7 @@ public final class Guard extends AccessibilityService {
         handler.removeCallbacks(watchStream);
         try {
             unregisterReceiver(screenOn);
+            unregisterReceiver(screenOff);
         } catch (IllegalArgumentException ignored) {
         }
         if (cover != null) ((WindowManager) getSystemService(WINDOW_SERVICE)).removeView(cover);

@@ -24,7 +24,8 @@ English: Options › Language. On a Fire TV you see your own apps with their ban
 ## What FoxTV is
 
 - **186 KB**, plain Java, no libraries (about 64 KB of it is the Inter font).
-- **One permission: Internet**, and only for these destinations (all in `Net.java`): the **Hue Bridge** or
+- **Two permissions:** *wake lock*, only so that the light can be set back when the TV is switched off,
+  before the stick falls asleep – and *Internet*, only for these destinations (all in `Net.java`): the **Hue Bridge** or
   **Home Assistant on your home network** and **Open-Meteo** for the weather (only your place's coordinates, at most every
   30 minutes and when you open the forecast).
   No analytics, no account, no other servers, no storage access.
@@ -55,7 +56,8 @@ English: Options › Language. On a Fire TV you see your own apps with their ban
   with its button; pick a room or zone, switch scenes, lights on/off. **Cinema automation:** when an app
   starts (favorites only or all; AirPlay always counts; always, or from sunset to sunrise as calculated
   for the weather place, from 6 pm without one) a scene or lights off; back on FoxTV "as before",
-  "tile color" or another scene. A dark room stays dark, and FoxTV never switches on a light that is
+  "tile color" or another scene – each gliding over 3 seconds. Switch the TV off and the light comes back
+  as before (or goes off, as you choose). A dark room stays dark, and FoxTV never switches on a light that is
   off. The bridge's certificate is remembered when pairing and checked afterwards.
   **Light follows picture** (under "While watching"): the lamps of an entertainment area from the Hue
   app take on the colors at their place in the picture, 25 times a second – over the Hue

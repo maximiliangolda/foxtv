@@ -1132,6 +1132,10 @@ public final class Home extends Activity {
         }
     }
 
+    private int offIndex() {
+        return Math.max(0, java.util.Arrays.asList(Hue.OFF_VALUES).indexOf(apps.prefs.getString("hue.off", Hue.RESTORE)));
+    }
+
     /** The scenes as loaded so far (the menu may have opened before they arrived). */
     private List<Hue.Item> knownScenes(List<Hue.Item> shown) {
         if (shown != null) return shown;
@@ -1158,6 +1162,8 @@ public final class Home extends Activity {
                 d -> apps.prefs.edit().putInt("hue.when", clamp(apps.prefs.getInt("hue.when", 0) + d, 2)).apply()));
         rows.add(Sheet.Row.link("Beim Schauen", sceneName("hue.watch", "Aus"), () -> hueChoose("hue.watch", knownScenes(scenes), true)));
         rows.add(Sheet.Row.link("Startseite", sceneName("hue.home", "Wie vorher"), () -> hueChoose("hue.home", knownScenes(scenes), false)));
+        rows.add(new Sheet.Row("Fernseher aus", () -> Hue.OFF_NAMES[offIndex()], d -> apps.prefs.edit()
+                .putString("hue.off", Hue.OFF_VALUES[clamp(offIndex() + d, Hue.OFF_VALUES.length)]).apply()));
         rows.add(Sheet.Row.link(Hue.ha(this) ? "Bereich" : "Raum", roomName, this::hueRooms));
         rows.add(new Sheet.Row("Trennen", () -> {
             Hue.unpair(this);

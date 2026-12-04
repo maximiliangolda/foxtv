@@ -9,6 +9,8 @@
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Only for a few seconds when the TV goes off, so the light can be set back (Hue.onScreenOff). -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <!-- Cleartext only for Home Assistant in the home network (usually http://…:8123); the Hue
          Bridge and the weather service are always reached over HTTPS (see Net.java). -->

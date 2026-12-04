@@ -124,6 +124,7 @@ final class L {
             "Bridge nicht erreichbar", "Bridge unreachable", "Fehler", "Error",
             "Home Assistant: am PC ./foxtv.sh homeassistant", "Home Assistant: on the PC ./foxtv.sh homeassistant",
             "Hue oder Home Assistant", "Hue or Home Assistant", "Bereich", "Area", "Bereich mit Lampen", "Area with lights",
+            "Fernseher aus", "TV off",
             "Zeitraum", "When", "Immer", "Always", "Ab Sonnenuntergang", "From sunset", "Ab 18 Uhr", "From 6 pm",
             "Licht folgt Bild", "Light follows picture", "Entertainment-Bereich", "Entertainment area",
             "Einmal neu koppeln, dann geht es", "Pair once more to use it", "Neu koppeln", "Pair again",

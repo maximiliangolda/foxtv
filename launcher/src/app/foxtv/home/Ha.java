@@ -26,6 +26,8 @@ import java.util.function.Consumer;
  */
 final class Ha {
     private static final String BEFORE = "foxtv_before";
+    /** Seconds the cinema automation takes to glide (Hue.FADE_MS). */
+    private static final double FADE = Hue.FADE_MS / 1000.0;
 
     private Ha() {}
 
@@ -142,15 +144,16 @@ final class Ha {
     }
 
     static void restore(Context c) throws Exception {
-        service(c, "scene", "turn_on", new JSONObject().put("entity_id", "scene." + BEFORE));
+        service(c, "scene", "turn_on", new JSONObject().put("entity_id", "scene." + BEFORE).put("transition", FADE));
     }
 
     /** "off", "on" or a scene's entity id. */
     static void apply(Context c, String action) throws Exception {
         if (action.equals("off") || action.equals("on")) {
-            service(c, "light", action.equals("on") ? "turn_on" : "turn_off", new JSONObject().put("entity_id", lamps(c)));
+            service(c, "light", action.equals("on") ? "turn_on" : "turn_off",
+                    new JSONObject().put("entity_id", lamps(c)).put("transition", FADE));
         } else if (!action.isEmpty()) {
-            service(c, "scene", "turn_on", new JSONObject().put("entity_id", action));
+            service(c, "scene", "turn_on", new JSONObject().put("entity_id", action).put("transition", FADE));
         }
     }
 
