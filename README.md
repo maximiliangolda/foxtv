@@ -27,20 +27,22 @@ Launcher, Uhr-Bildschirmschoner), mit eigenem Design für OLED-Fernseher.
   Prüfen: `aapt2 dump permissions launcher/build/foxtv-home.apk`
 - **OLED-Design:** reines Schwarz als Basis (Pixel aus), darüber ein weicher Farbverlauf aus der
   Farbe der gewählten App (wie bei Google TV) und ihr stark weichgezeichnetes Artwork.
-- **Tiefe wie bei Apple TV:** einheitliche Karten ohne Rahmen; die gewählte hebt sich mit Schatten,
-  Farbglühen und Lichtreflex ab, kippt beim Ansteuern leicht aus der Richtung, aus der du kommst, und
-  zeigt ihren Namen darunter. Am Ende einer Reihe „stößt“ sie sanft an; Apps öffnen mit Zoom aus der Karte.
+- **Tiefe wie bei Apple TV:** einheitliche Karten ohne Rahmen; die gewählte hebt sich mit feinem hellem
+  Rand, Farbglühen und Lichtreflex ab, kippt beim Ansteuern leicht aus der Richtung, aus der du kommst,
+  und zeigt ihren Namen darunter. Am Ende einer Reihe „stößt“ sie sanft an; Apps öffnen mit Zoom aus der Karte.
 - **Aufbau wie Apple TV / Google TV:** oben Datum, Knöpfe und Uhrzeit; darunter der „Top Shelf“ mit
   Name und Info der gewählten App („Favorit · Zuletzt geöffnet vor 2 Std.“); dann **Favoriten**
-  (große Karten, deine Reihenfolge), **Zuletzt verwendet** (andere Apps, die du geöffnet hast) und
+  (große Karten, deine Reihenfolge), **Zuletzt verwendet** und Ordner (kompakte Reihen) und
   **Alle Apps** (A–Z). Keine Werbung, keine Empfehlungen. Der Verlauf bleibt nur auf dem Gerät und
   lässt sich in den Optionen löschen.
 - **Typografie:** Inter (frei, SIL OFL), auf lateinische Zeichen gekürzt.
 - **Ruhend kostenlos:** Animationen laufen nur bei Fokuswechsel, nichts zeichnet im Leerlauf.
+- **Töne:** die Navigationstöne von Fire TV selbst (Einstellungen › Display & Audio › Audio).
 - **Flüssige Animationen:** Karten heben sich mit leichter Federung, Reihen und Seite gleiten weich
   statt zu springen, beim Zurückkehren blendet der Startbildschirm sanft ein.
-- **Schwebende Menüs** (☰ und Optionen) wie bei tvOS: eine Karte rechts mit Abstand zum Rand, ein weißes
-  Auswahlfeld gleitet von Zeile zu Zeile.
+- **Schwebende Menüs** (☰ und Optionen) wie bei tvOS: eine Milchglas-Karte rechts mit Abstand zum Rand
+  (die Startseite scheint unscharf durch), ein weißes Auswahlfeld gleitet von Zeile zu Zeile; geht eine
+  Liste weiter, läuft sie unten weich aus.
 - **Bildschirmschoner:** Amazons Bildschirmschoner bzw. **Ambient-Modus** (Fotos, Widgets auf dem 4K Max)
   bleibt standardmäßig erhalten – FoxTV und `debloat` fassen ihn nicht an. Optional gibt es eine
   OLED-Uhr (gedimmt, wandert jede Minute gegen Einbrennen).
@@ -49,11 +51,16 @@ Launcher, Uhr-Bildschirmschoner), mit eigenem Design für OLED-Fernseher.
 
 - **Philips Hue „Kino-Licht“** (Glühbirne oben): Bridge wird automatisch gefunden, per Knopf gekoppelt;
   Raum/Zone wählen, Szenen schalten, Licht an/aus. **Kino-Automatik:** beim Start einer App (nur
-  Favoriten oder alle) eine Szene oder Licht aus, zurück auf FoxTV eine andere Szene. Das Zertifikat der
-  Bridge wird beim Koppeln gemerkt und danach geprüft.
-  *Bildschirm-Sync (Ambilight) ist bewusst nicht dabei:* Netflix, Prime Video und Disney+ liefern bei
-  Bildschirmaufnahmen wegen DRM nur Schwarz – das gilt für alle bekannten Lösungen. Für echten Sync
-  ist die Hue Play HDMI Sync Box der Weg.
+  Favoriten oder alle; AirPlay zählt immer; immer oder nur abends zwischen Sonnenunter- und -aufgang am
+  Wetter-Ort) eine Szene oder Licht aus, zurück auf FoxTV „Wie vorher“,
+  „Kachelfarbe“ oder eine andere Szene. Ein dunkler Raum bleibt dunkel, und ausgeschaltetes Licht
+  schaltet FoxTV nie von selbst ein. Das Zertifikat der Bridge wird beim Koppeln gemerkt und danach geprüft.
+  **Licht folgt Bild** (unter „Beim Schauen“): die Lampen eines Entertainment-Bereichs aus der Hue-App
+  nehmen 25-mal pro Sekunde die Farben an ihrer Stelle im Bild an – über die Hue Entertainment API,
+  verschlüsselt (DTLS), ohne Zusatzbibliothek. Gilt für Apps ohne Kopierschutz (YouTube, Mediatheken,
+  Plex/Jellyfin/Kodi, AirPlay, Spiele); Netflix, Prime Video, Disney+ & Co. liefern jeder Bildaufnahme
+  nur Schwarz, dort bleibt es dunkel wie im Kino. Für diese ist die Hue Play HDMI Sync Box der Weg.
+  Wer vor Version 1.5 gekoppelt hat, koppelt dafür einmal neu.
 - **Streamen** (Bildschirm-Symbol oben): iPhone/iPad per **AirPlay** über den quelloffenen Empfänger
   [jqssun/android-airplay-server](https://github.com/jqssun/android-airplay-server) (`./foxtv.sh airplay`),
   Android-Handys per Fire-TV-Bildschirmspiegelung, YouTube/Netflix wie gewohnt per Cast-Symbol.
@@ -65,8 +72,9 @@ Launcher, Uhr-Bildschirmschoner), mit eigenem Design für OLED-Fernseher.
 - **Zurück-Taste** führt in Menüs eine Ebene höher (z. B. Szenen › Licht), wie bei tvOS.
 - **Sprache:** System (Standard), Deutsch oder English.
 - **Schnell:** Der Hintergrund wird pro Kachelwechsel einmal vorgerechnet, statt bei jedem Bild neu gezeichnet.
-- **AirPlay unsichtbar:** `./foxtv.sh airplay` richtet den Empfänger so ein, dass er im Hintergrund
-  läuft und beim Verbinden vom iPhone sofort im Vollbild erscheint; am iPhone heißt er „FoxTV“.
+- **AirPlay auf Abruf:** Der Empfänger startet nicht mit dem Fernseher, sondern erst, wenn du in Streamen
+  „iPhone & iPad“ wählst (unsichtbar, nach 1–2 s ist er bereit); danach läuft er im Hintergrund und
+  erscheint beim Verbinden vom iPhone sofort im Vollbild. Am iPhone heißt er „FoxTV“.
   Gehst du während der Übertragung zur Startseite, läuft sie klein weiter, und die Pille
   „AirPlay läuft · Vollbild“ holt sie mit einem Druck auf OK zurück.
 
@@ -80,7 +88,7 @@ Launcher, Uhr-Bildschirmschoner), mit eigenem Design für OLED-Fernseher.
 | Zurück / Home | zurück zur ersten Favoriten-App |
 | Home lange drücken | Fire-OS-Schnellmenü (unverändert) |
 
-**Optionen:** Sprache (System · Deutsch · English), Hintergrund (Ambient · Farbverlauf · Schwarz · Graphit · Schiefer · Mitternacht), Akzentfarbe, Uhr (24 h/12 h),
+**Optionen:** Sprache (System · Deutsch · English), Hintergrund (Ambient · Farbverlauf · Schwarz · Graphit · Schiefer · Mitternacht), Uhr (24 h/12 h),
 ausgeblendete Apps zurückholen, Verlauf löschen, Fire-TV-Einstellungen, Amazon-Startseite öffnen.
 
 Die zwei frei belegbaren Tasten der Pro-Fernbedienung belegst du in den Fire-TV-Einstellungen
@@ -132,7 +140,11 @@ die betroffene Domain erlauben (Protokoll zeigt sie), oder Private DNS mit `./fo
 
 Fire OS lässt keinen anderen Standard-Launcher zu. FoxTV nutzt deshalb (wie dumbtv) eine
 Bedienungshilfe, die **nur** bemerkt, wann Amazons Startseite erscheint, und sie sofort durch FoxTV
-ersetzt (Amazons Seite wird dabei schwarz abgedeckt). Sie liest keine Bildschirminhalte. Aus der Liste der offenen Fenster nutzt FoxTV nur eine Angabe: ob der AirPlay-Empfänger gerade als Bild-im-Bild-Fenster läuft (für die Pille „AirPlay läuft · Vollbild“). Solange der Empfänger vorne ist, prüft FoxTV außerdem nur, ob sein Menü einen ausgewählten Tab hat: So erkennt es, dass die Übertragung geendet hat, und kehrt zur Startseite zurück. Texte werden dabei nicht gelesen.
+ersetzt (Amazons Seite wird dabei schwarz abgedeckt). Sie liest keine Bildschirminhalte.
+**Licht folgt Bild** nutzt Androids Bildschirmaufnahme in 64×36 Pixeln, nur solange eine App läuft und die
+Funktion gewählt ist; die Bilder verlassen das Gerät nicht, zur Hue-Bridge gehen nur die gemittelten Farben
+je Lampe. `foxtv.sh install`/`update` erlaubt die Aufnahme einmalig (`appops … PROJECT_MEDIA allow`), damit
+Fire OS nicht bei jedem Start fragt. Aus der Liste der offenen Fenster nutzt FoxTV nur eine Angabe: ob der AirPlay-Empfänger gerade als Bild-im-Bild-Fenster läuft (für die Pille „AirPlay läuft · Vollbild“). Solange der Empfänger vorne ist, prüft FoxTV außerdem nur, ob sein Menü einen ausgewählten Tab hat: So erkennt es, dass die Übertragung geendet hat, und kehrt zur Startseite zurück. Texte werden dabei nicht gelesen.
 `min_futurity=0` sorgt dafür, dass der Wechsel ohne Android-typische 5-Sekunden-Verzögerung passiert.
 Getestet ist dieses Verfahren bei dumbtv u. a. auf dem **Fire TV Stick 4K Max** (1. Gen. Fire OS 7.7,
 2. Gen. Fire OS 8.1).

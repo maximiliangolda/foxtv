@@ -35,6 +35,8 @@ final class Hue {
     }
 
     static final String[] AUTO_NAMES = {"Aus", "Bei Favoriten", "Bei allen Apps"};
+    /** When the automation works: always, or only between sunset and sunrise. */
+    static final String[] WHEN_NAMES = {"Immer", "Abends"};
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     /** 0 unknown, 1 home screen in front, 2 an app in front. */
     private static volatile int state;
@@ -57,6 +59,41 @@ final class Hue {
         SharedPreferences p = prefs(c);
         String[] pin = {p.getString("hue.pin", "")};
         return Net.request(method, base(c) + path, body, p.getString("hue.key", ""), pin);
+    }
+
+    static String get(Context c, String path) throws Exception {
+        return call(c, "GET", path, null);
+    }
+
+    static String put(Context c, String path, String body) throws Exception {
+        return call(c, "PUT", path, body);
+    }
+
+    /** The bridge's address without a port (the entertainment stream has its own, 2100). */
+    static String host(Context c) {
+        String ip = prefs(c).getString("hue.ip", "");
+        int colon = ip.lastIndexOf(':');
+        return colon > 0 && ip.indexOf(':') == colon ? ip.substring(0, colon) : ip;
+    }
+
+    /** True once paired with the key the entertainment stream needs (older pairings lack it). */
+    static boolean canStream(Context c) {
+        return !prefs(c).getString("hue.clientkey", "").isEmpty();
+    }
+
+    /** Entertainment areas, set up in the Hue app; extra is the number of lamps. */
+    static void entertainment(final Context c, Consumer<List<Item>> done) {
+        Net.async(() -> {
+            List<Item> out = new ArrayList<>();
+            JSONArray data = new JSONObject(call(c, "GET", "entertainment_configuration", null)).getJSONArray("data");
+            for (int i = 0; i < data.length(); i++) {
+                JSONObject o = data.getJSONObject(i);
+                JSONArray ch = o.optJSONArray("channels");
+                out.add(new Item(o.getString("id"), o.getJSONObject("metadata").optString("name", "Entertainment"),
+                        String.valueOf(ch == null ? 0 : ch.length())));
+            }
+            return out;
+        }, done);
     }
 
     // ------------------------------------------------------------ discovery and pairing
@@ -122,8 +159,10 @@ final class Hue {
                     "{\"devicetype\":\"foxtv#firetv\",\"generateclientkey\":true}", null, pin);
             JSONObject first = new JSONArray(r).getJSONObject(0);
             if (first.has("success")) {
-                String key = first.getJSONObject("success").getString("username");
-                prefs(c).edit().putString("hue.ip", ip).putString("hue.key", key)
+                JSONObject ok = first.getJSONObject("success");
+                // The client key is the secret for the entertainment stream ("Licht folgt Bild").
+                prefs(c).edit().putString("hue.ip", ip).putString("hue.key", ok.getString("username"))
+                        .putString("hue.clientkey", ok.optString("clientkey", ""))
                         .putString("hue.pin", pin[0]).apply();
                 return "";
             }
@@ -195,15 +234,7 @@ final class Hue {
      * Called by Guard for every window that comes to the front. Switches the light once when the
      * TV goes from the home screen to an app ("watch" scene) and back ("home" scene).
      */
-    private static volatile long quietUntil;
-
-    /** Ignore window changes for a moment (FoxTV briefly starting the AirPlay receiver). */
-    static void quietFor(long ms) {
-        quietUntil = android.os.SystemClock.uptimeMillis() + ms;
-    }
-
     static void onForeground(final Context c, String pkg) {
-        if (android.os.SystemClock.uptimeMillis() < quietUntil) return;
         final SharedPreferences p = prefs(c);
         int mode = p.getInt("hue.auto", 0);
         if (mode == 0 || !paired(c)) return;
@@ -214,16 +245,27 @@ final class Hue {
         if (next == state) return;
         boolean first = state == 0;
         state = next;
+        // "Abends": in daylight nothing changes. What was dimmed in the evening is still put back.
+        boolean now = p.getInt("hue.when", 0) == 0 || dark(p);
+        if (!now && (watch || p.getString("hue.snap", "").isEmpty())) return;
         if (watch) {
-            // Remember every lamp of the room exactly as it is, then dim for watching.
+            // A tile colour still waiting to be sent must not land on top of the cinema light.
+            if (pendingFollow[0] != null) MAIN.removeCallbacks(pendingFollow[0]);
+            // Remember every lamp of the room exactly as it is, then dim for watching. A dark
+            // room stays dark: a scene would otherwise switch the light on for the film.
             final String action = p.getString("hue.watch", "off");
             Net.async(() -> {
+                boolean anyOn = true;
                 try {
-                    p.edit().putString("hue.snap", snapshot(c).toString()).apply();
+                    JSONArray snap = snapshot(c);
+                    p.edit().putString("hue.snap", snap.toString()).apply();
+                    anyOn = false;
+                    for (int i = 0; i < snap.length(); i++) anyOn |= snap.getJSONObject(i).optBoolean("on");
                 } catch (Exception e) {
                     p.edit().remove("hue.snap").apply();
                 }
-                apply(c, action);
+                if (anyOn && action.equals(SCREEN)) HueSync.start(c);
+                else if (anyOn) apply(c, action);
                 return Boolean.TRUE;
             }, r -> {});
             return;
@@ -231,10 +273,14 @@ final class Hue {
         final String action = p.getString("hue.home", RESTORE);
         final String snap = p.getString("hue.snap", "");
         p.edit().remove("hue.snap").apply();
-        if (action.equals(SYNC)) {
-            return;   // Home sends the focused card's colour itself
-        } else if (action.isEmpty() || action.equals(RESTORE)) {
-            // Back as before; also after FoxTV was restarted while an app played.
+        // End "Licht folgt Bild" before the light is set back, so no late frame overwrites it.
+        if (HueSync.active()) Net.async(() -> {
+            HueSync.stopAndWait();
+            return Boolean.TRUE;
+        }, r -> {});
+        if (action.isEmpty() || action.equals(RESTORE) || action.equals(SYNC)) {
+            // Back as before; also after FoxTV was restarted while an app played. With
+            // "Kachelfarbe" this brings back brightness and on/off first; Home then tints it.
             if (!snap.isEmpty()) Net.async(() -> {
                 restore(c, new JSONArray(snap));
                 return Boolean.TRUE;
@@ -247,7 +293,7 @@ final class Hue {
         }
     }
 
-    static final String RESTORE = "restore", KEEP = "keep", SYNC = "sync";
+    static final String RESTORE = "restore", KEEP = "keep", SYNC = "sync", SCREEN = "screen";
 
     private static final Runnable[] pendingFollow = new Runnable[1];
 
@@ -262,6 +308,11 @@ final class Hue {
         if (light.isEmpty()) return;
         if (pendingFollow[0] != null) MAIN.removeCallbacks(pendingFollow[0]);
         pendingFollow[0] = () -> Net.async(() -> {
+            if (state == 2) return Boolean.FALSE;                         // an app started meanwhile
+            // Only tint a light that is on: switched off (by hand or Alexa) it stays off.
+            JSONArray d = new JSONObject(call(c, "GET", "grouped_light/" + light, null)).optJSONArray("data");
+            if (d == null || d.length() == 0
+                    || !d.getJSONObject(0).optJSONObject("on").optBoolean("on")) return Boolean.FALSE;
             String col;
             if (color == 0) {
                 col = "\"color_temperature\":{\"mirek\":370}";          // warm white for grey artwork
@@ -269,8 +320,7 @@ final class Hue {
                 double[] xy = xy(color);
                 col = String.format(java.util.Locale.US, "\"color\":{\"xy\":{\"x\":%.4f,\"y\":%.4f}}", xy[0], xy[1]);
             }
-            call(c, "PUT", "grouped_light/" + light,
-                    "{\"on\":{\"on\":true}," + col + ",\"dynamics\":{\"duration\":900}}");
+            call(c, "PUT", "grouped_light/" + light, "{" + col + ",\"dynamics\":{\"duration\":900}}");
             return Boolean.TRUE;
         }, r -> {});
         MAIN.postDelayed(pendingFollow[0], 700);
@@ -365,7 +415,52 @@ final class Hue {
         }
     }
 
+    /** Between sunset and sunrise at the weather place; without one, 18 to 6 o'clock. */
+    static boolean dark(SharedPreferences p) {
+        java.util.Calendar cal = java.util.Calendar.getInstance();
+        if (!p.contains("w.lat")) {
+            int h = cal.get(java.util.Calendar.HOUR_OF_DAY);
+            return h >= 18 || h < 6;
+        }
+        double lat = p.getFloat("w.lat", 0), lon = p.getFloat("w.lon", 0);
+        java.util.Calendar utc = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC"));
+        int day = utc.get(java.util.Calendar.DAY_OF_YEAR);
+        double now = utc.get(java.util.Calendar.HOUR_OF_DAY) + utc.get(java.util.Calendar.MINUTE) / 60.0;
+        double rise = sun(day, lat, lon, true), set = sun(day, lat, lon, false);
+        if (Double.isNaN(rise) || Double.isNaN(set) || Double.isInfinite(rise) || Double.isInfinite(set)) {
+            // polar day or night: dark when the sun stays below the horizon at noon
+            return Double.isInfinite(rise);
+        }
+        return rise < set ? now < rise || now >= set : now >= set && now < rise;
+    }
+
+    /**
+     * Sunrise or sunset in UTC hours (the usual almanac formula, zenith 90.833°). NaN when the
+     * sun neither rises nor sets that day; +Infinity marks a day it stays below the horizon.
+     */
+    private static double sun(int day, double lat, double lon, boolean rise) {
+        double lngHour = lon / 15;
+        double t = day + ((rise ? 6 : 18) - lngHour) / 24;
+        double m = 0.9856 * t - 3.289;
+        double l = norm(m + 1.916 * Math.sin(Math.toRadians(m)) + 0.020 * Math.sin(Math.toRadians(2 * m)) + 282.634, 360);
+        double ra = norm(Math.toDegrees(Math.atan(0.91764 * Math.tan(Math.toRadians(l)))), 360);
+        ra = (ra + Math.floor(l / 90) * 90 - Math.floor(ra / 90) * 90) / 15;
+        double sinDec = 0.39782 * Math.sin(Math.toRadians(l)), cosDec = Math.cos(Math.asin(sinDec));
+        double cosH = (Math.cos(Math.toRadians(90.833)) - sinDec * Math.sin(Math.toRadians(lat)))
+                / (cosDec * Math.cos(Math.toRadians(lat)));
+        if (cosH > 1) return Double.POSITIVE_INFINITY;       // never rises
+        if (cosH < -1) return Double.NaN;                    // never sets
+        double h = (rise ? 360 - Math.toDegrees(Math.acos(cosH)) : Math.toDegrees(Math.acos(cosH))) / 15;
+        return norm(h + ra - 0.06571 * t - 6.622 - lngHour, 24);
+    }
+
+    private static double norm(double v, double range) {
+        v %= range;
+        return v < 0 ? v + range : v;
+    }
+
     private static boolean counts(SharedPreferences p, String pkg, int mode) {
+        if (pkg.equals(Home.AIRPLAY)) return true;                     // streaming is watching too
         if (mode == 1) {
             for (String f : p.getString("fav", "").split(",")) if (f.equals(pkg)) return true;
             return false;

@@ -52,6 +52,42 @@ public final class Guard extends AccessibilityService {
     private final Runnable watchStream = this::watchStream;
     /** The AirPlay receiver showed a stream (no tab bar) since it came to the front. */
     private boolean streamSeen;
+    /** The receiver is in front; since when; and whether the user opened it from FoxTV. */
+    private boolean receiverFront, userSession;
+    private int noMenu;
+    private long receiverSince;
+    private static volatile long userOpened, warmUp;
+    /** How long a covered receiver may wait for a picture (longer while FoxTV starts it itself). */
+    private long noStreamLimit = NO_STREAM_MS;
+    /** Wait this long for a picture before an unasked receiver is sent back. */
+    private static final long NO_STREAM_MS = 3000;
+
+    /** FoxTV opens the receiver on purpose (its settings, or back to full screen). */
+    static void openedByUser() {
+        userOpened = SystemClock.uptimeMillis();
+    }
+
+    /** True once the service runs and its black cover exists. */
+    static boolean ready() {
+        return running != null && running.cover != null;
+    }
+
+    /** FoxTV starts the receiver under the cover to bring its server up; Home calls bringHome(). */
+    static void warmUp() {
+        warmUp = SystemClock.uptimeMillis();
+    }
+
+    /** Back to FoxTV from a covered receiver (a bound accessibility service may start activities). */
+    static void bringHome() {
+        Guard g = running;
+        if (g == null || !g.receiverFront) return;          // FoxTV (or another app) is already back
+        try {
+            g.startActivity(new Intent(g, Home.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                    | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_NO_ANIMATION));
+        } catch (RuntimeException ignored) {
+        }
+        home(g, 300);
+    }
     private View cover;
     private boolean onAmazonHome, pending;
     private long lastLaunch;
@@ -74,11 +110,6 @@ public final class Guard extends AccessibilityService {
         if (running != null) running.uncover();
     }
 
-    /** Opens Amazon's home and leaves it there until the user opens another app. */
-    /**
-     * Starts another app's screen (the AirPlay receiver, so its server runs) under the black
-     * cover, then brings FoxTV back. Without Guard it does nothing: the screen would show.
-     */
     /**
      * True while a picture-in-picture window of this package is on screen. Only the window list
      * is used: whether a window is PiP and which app it belongs to, never what it shows.
@@ -116,36 +147,7 @@ public final class Guard extends AccessibilityService {
         }
     }
 
-    static boolean ready() {
-        return running != null && running.cover != null;
-    }
-
-    static void kick(Context c, Intent target) {
-        final Guard g = running;
-        if (g == null || g.cover == null) return;
-        Hue.quietFor(3000);
-        g.cover.setVisibility(View.VISIBLE);
-        g.handler.removeCallbacks(g.uncover);
-        g.handler.postDelayed(g.uncover, 3500);
-        try {
-            c.startActivity(new Intent(target).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION));
-        } catch (RuntimeException e) {
-            g.uncover();
-            return;
-        }
-        // Back to FoxTV: directly (a bound accessibility service may start activities), with the
-        // alarm as a fallback.
-        g.handler.postDelayed(() -> {
-            try {
-                g.startActivity(new Intent(g, Home.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
-                        | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_NO_ANIMATION));
-            } catch (RuntimeException ignored) {
-                // the alarm below still brings it back
-            }
-            home(g, 300);
-        }, 1500);
-    }
-
+    /** Opens Amazon's home and leaves it there until the user opens another app. */
     static void amazon(Context c) {
         paused = true;
         if (running != null) running.cancelRetry();
@@ -188,6 +190,8 @@ public final class Guard extends AccessibilityService {
         ((WindowManager) getSystemService(WINDOW_SERVICE)).addView(view, lp);
         cover = view;
         registerReceiver(screenOn, new IntentFilter(Intent.ACTION_SCREEN_ON));
+        handler.postDelayed(this::checkFront, 500);
+        handler.postDelayed(this::checkFront, 3000);       // the receiver may open just after
     }
 
     @Override
@@ -210,12 +214,19 @@ public final class Guard extends AccessibilityService {
         if (e.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return;
         CharSequence pkg = e.getPackageName(), cls = e.getClassName();
         if (pkg == null) return;
-        Hue.onForeground(this, pkg.toString());
+        // The AirPlay receiver only counts as watching once it shows a picture (watchStream);
+        // FoxTV's hidden start of it, or an iPhone knocking, must not switch the light.
+        if (!Home.AIRPLAY.contentEquals(pkg)) Hue.onForeground(this, pkg.toString());
         if (Home.AIRPLAY.contentEquals(pkg)) {
-            streamSeen = false;
-            handler.removeCallbacks(watchStream);
-            handler.postDelayed(watchStream, 1000);
-        } else if (!"com.android.systemui".contentEquals(pkg) && !"android".contentEquals(pkg)) {
+            receiverInFront();
+        } else if (!"com.android.systemui".contentEquals(pkg) && !"android".contentEquals(pkg)
+                && !(getPackageName().contentEquals(pkg) && cls != null && View.class.getName().contentEquals(cls))) {
+            // (our own black cover appearing is no change of app)
+            // Another app took over from a covered receiver: lift the cover (Amazon's home keeps
+            // it, as it is replaced by FoxTV under the same cover).
+            if (receiverFront && !userSession && !streamSeen && !AMAZON.contentEquals(pkg)
+                    && !getPackageName().contentEquals(pkg)) uncover();
+            receiverFront = false;
             handler.removeCallbacks(watchStream);
         }
         if (!AMAZON.contentEquals(pkg)) {
@@ -262,29 +273,37 @@ public final class Guard extends AccessibilityService {
     /**
      * While the AirPlay receiver is in front: when its stream ends it falls back to its own menu,
      * and FoxTV comes back instead. Only the window's structure is checked (the menu has a tab
-     * bar with a selected tab, the stream has none), never any text. Opening the receiver's
-     * settings on purpose shows the menu without a stream before it, so it stays open.
+     * bar with a selected tab, the stream has none), never any text. If the receiver opened by
+     * itself, it stays under the black cover until a picture shows; with none within 3 s FoxTV
+     * comes back, so its menu is never seen. Opened from FoxTV on purpose (its settings), it stays.
      */
     private void watchStream() {
-        android.view.accessibility.AccessibilityNodeInfo root;
-        try {
-            root = getRootInActiveWindow();
-        } catch (RuntimeException e) {
-            root = null;
-        }
+        if (!receiverFront) return;
+        // The receiver's full-screen window, from the window list: a window that opened by itself
+        // is often not the "active" one on Fire OS, so asking for the active window misses it.
+        android.view.accessibility.AccessibilityNodeInfo root = receiverRoot();
         if (root == null) {
-            handler.postDelayed(watchStream, 1000);
+            if (SystemClock.uptimeMillis() - receiverSince < 15000) handler.postDelayed(watchStream, 500);
+            else Log.i("foxtv", "AirPlay receiver window not readable");
             return;
         }
-        boolean receiver = Home.AIRPLAY.contentEquals(root.getPackageName() == null ? "" : root.getPackageName());
-        boolean menu = receiver && hasSelected(root, new int[] {400});
+        boolean menu = hasSelected(root, new int[] {400});
         root.recycle();
-        if (!receiver) return;                              // something else came up; its event stops us
-        if (!menu) {
+        long since = SystemClock.uptimeMillis() - receiverSince;
+        boolean unasked = !streamSeen && !userSession && since >= noStreamLimit;
+        // A picture only counts when seen twice in a row and not in the very first moment: the
+        // receiver's first frames (before its tab bar is laid out) have no selected tab either.
+        noMenu = menu ? 0 : noMenu + 1;
+        if (!menu && !streamSeen && noMenu >= 2 && since >= 600) {
+            if (!userSession) uncover();                      // a real picture: show it at once
             streamSeen = true;
-        } else if (streamSeen) {
+            Hue.onForeground(this, Home.AIRPLAY);             // now it is watching
+        } else if (menu && (streamSeen || unasked)) {
+            // Ended, or opened by itself without a picture: an iPhone that only knocked briefly
+            // (it does so when the receiver appears on the network, e.g. after a reboot).
+            Log.i("foxtv", streamSeen ? "AirPlay stream ended, back to FoxTV" : "AirPlay opened without a stream, back to FoxTV");
             streamSeen = false;
-            Log.i("foxtv", "AirPlay stream ended, back to FoxTV");
+            receiverFront = false;
             try {
                 startActivity(new Intent(this, Home.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
                         | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
@@ -293,7 +312,66 @@ public final class Guard extends AccessibilityService {
             home(this, 300);                                // fallback, cancelled once Home is in front
             return;
         }
-        handler.postDelayed(watchStream, 1000);
+        handler.postDelayed(watchStream, streamSeen || userSession ? 1000 : 300);
+    }
+
+    /** The AirPlay receiver is (or was already) in front: start watching it. */
+    private void receiverInFront() {
+        if (!receiverFront) {
+            long now = SystemClock.uptimeMillis();
+            Log.i("foxtv", "AirPlay receiver in front" + (now - userOpened < 5000 ? " (opened from FoxTV)" : ", opened by itself"));
+            receiverFront = true;
+            streamSeen = false;
+            noMenu = 0;
+            receiverSince = now;
+            userSession = now - userOpened < 5000;
+            noStreamLimit = now - warmUp < 5000 ? 8000 : NO_STREAM_MS;
+            // Opened by itself (an iPhone knocking): hide it under the black cover until a
+            // picture shows; its menu is never seen.
+            if (!userSession && cover != null) {
+                cover.setVisibility(View.VISIBLE);
+                handler.removeCallbacks(uncover);
+                handler.postDelayed(uncover, noStreamLimit + 2500);
+            }
+        }
+        handler.removeCallbacks(watchStream);
+        handler.postDelayed(watchStream, userSession ? 1000 : 300);
+    }
+
+    /** The root of the receiver's full-screen window (not a picture-in-picture one), or null. */
+    private android.view.accessibility.AccessibilityNodeInfo receiverRoot() {
+        java.util.List<android.view.accessibility.AccessibilityWindowInfo> windows;
+        try {
+            windows = getWindows();
+        } catch (RuntimeException e) {
+            return null;
+        }
+        android.view.accessibility.AccessibilityNodeInfo found = null;
+        for (android.view.accessibility.AccessibilityWindowInfo w : windows) {
+            if (found == null && w.getType() == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION
+                    && !inPip(w)) {
+                android.view.accessibility.AccessibilityNodeInfo root = w.getRoot();
+                if (root != null) {
+                    if (Home.AIRPLAY.contentEquals(root.getPackageName() == null ? "" : root.getPackageName())) found = root;
+                    else root.recycle();
+                }
+            }
+            w.recycle();
+        }
+        return found;
+    }
+
+    /**
+     * Android binds this service a little after boot. Whatever came up before that sent no window
+     * event, so look once at what is in front: the receiver may already be open on its own.
+     */
+    private void checkFront() {
+        if (receiverFront) return;
+        android.view.accessibility.AccessibilityNodeInfo root = receiverRoot();
+        if (root == null) return;
+        root.recycle();
+        Log.i("foxtv", "AirPlay receiver was already open when FoxTV's service started");
+        receiverInFront();
     }
 
     /** Any selected node (the receiver's current tab); budget caps the walk. */

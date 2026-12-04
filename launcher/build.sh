@@ -5,8 +5,8 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 
-VERSION_CODE=5
-VERSION_NAME=1.4
+VERSION_CODE=6
+VERSION_NAME=1.5
 MIN_SDK=25
 
 SDK=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}

@@ -147,6 +147,8 @@ cmd_install() {
   row "HOME-Taste → FoxTV" "an"
   # Damit Android FoxTV nicht im Hintergrund beendet.
   sh_ dumpsys deviceidle whitelist +$PKG >/dev/null 2>&1 || true
+  # "Licht folgt Bild": einmal erlauben, damit Fire OS nicht bei jedem Start nachfragt.
+  sh_ appops set $PKG PROJECT_MEDIA allow >/dev/null 2>&1 || true
 
   # Amazon's screensaver (photos, Ambient Experience on the 4K Max) stays unless asked otherwise.
   if ask_no "Bildschirmschoner auf die FoxTV OLED-Uhr umstellen? (Nein = Amazons Ambient/Fotos bleibt)"; then
@@ -246,6 +248,14 @@ cmd_update() {
   # Nach dem Update den HOME-Dienst sicher neu binden.
   set_guard on
   row "HOME-Taste → FoxTV" "an"
+  # "Licht folgt Bild": einmal erlauben, damit Fire OS nicht bei jedem Start nachfragt.
+  sh_ appops set $PKG PROJECT_MEDIA allow >/dev/null 2>&1 || true
+  # AirPlay-Empfänger: nicht mehr mit dem Fernseher starten (FoxTV startet ihn bei Bedarf).
+  if [[ -n $(sh_ pm path io.github.jqssun.airplay 2>/dev/null) ]]; then
+    sh_ am broadcast -n io.github.jqssun.airplay/.SettingsReceiver -a io.github.jqssun.airplay.SET_SETTING \
+      --es key boot_auto_start --es value false >/dev/null 2>&1 || true
+    row "AirPlay" "startet erst über Streamen"
+  fi
   sh_ am start -n "$PKG/.Home" >/dev/null 2>&1 || true
   info "Fertig. Favoriten, Ordner, Hue und Wetter bleiben erhalten."
 }
@@ -274,13 +284,15 @@ cmd_airplay() {
   fi
 
   # Unsichtbar einbinden: einmal starten (sonst nimmt Android keine Einstellungen an), Namen
-  # und Hintergrundbetrieb setzen, neu starten, zurück zu FoxTV. Danach startet der Empfänger
-  # beim Booten selbst und öffnet sich, sobald ein iPhone verbindet.
+  # und Hintergrundbetrieb setzen, neu starten, zurück zu FoxTV. Danach startet FoxTV den
+  # Empfänger erst über Streamen › iPhone & iPad; er öffnet sich, sobald ein iPhone verbindet.
   local name=${AIRPLAY_NAME:-FoxTV} k got
   sh_ am start -n "$id/.MainActivity" >/dev/null 2>&1; sleep 4
   set_ap() { sh_ am broadcast -n "$id/.SettingsReceiver" -a "$id.SET_SETTING" --es key "$1" --es value "$2" 2>&1; }
   set_ap server_name "$name" >/dev/null
-  for k in auto_start boot_auto_start run_in_background launch_on_connect auto_fullscreen; do set_ap "$k" true >/dev/null; done
+  for k in auto_start run_in_background launch_on_connect auto_fullscreen; do set_ap "$k" true >/dev/null; done
+  # Nicht mit dem Fernseher starten: FoxTV startet ihn erst über Streamen › iPhone & iPad.
+  set_ap boot_auto_start false >/dev/null
   # Kontrolle: den Namen aus dem Empfänger zurücklesen.
   got=$(sh_ am broadcast -n "$id/.SettingsReceiver" -a "$id.LIST_SETTINGS" 2>&1 \
         | sed -n 's/.*"server_name":{"value":"\([^"]*\)".*/\1/p')

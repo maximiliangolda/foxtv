@@ -23,9 +23,9 @@ import android.view.animation.OvershootInterpolator;
 
 /**
  * One app card, drawn in a single onDraw, styled after Apple TV: every card has the same shape,
- * no frame and no label. Focus lifts the card towards the viewer: it grows, casts a shadow, glows
- * softly in the app's colour, swings in from the side it was reached from, a light sheen sweeps
- * across it once, and its name appears underneath.
+ * no frame and no label. Focus lifts the card towards the viewer: it grows, glows softly in the
+ * app's colour inside a fine bright ring, swings in from the side it was reached from, a sheen
+ * sweeps across it once, and its name appears underneath.
  */
 final class Tile extends View {
     final App app;
@@ -35,7 +35,9 @@ final class Tile extends View {
     private final float radius, scaleUp;
     private float focus, sheen = -1;
     private boolean moving;
-    private ValueAnimator focusAnim, sheenAnim;
+    private ValueAnimator focusAnim, sheenAnim, swingAnim;
+    /** Swing-in after the focus arrives, in degrees. */
+    private float swingX, swingY;
 
     private final Paint art = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG);
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG);
@@ -66,6 +68,7 @@ final class Tile extends View {
             @Override
             public void getOutline(View v, Outline o) {
                 o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), radius);
+                o.setAlpha(0f);          // lifted above its neighbours, but no dark shadow: light instead
             }
         });
         setCameraDistance(h.dp(900));
@@ -91,14 +94,51 @@ final class Tile extends View {
         focusAnim.setDuration(gained ? 300 : 200);
         focusAnim.setInterpolator(gained ? new OvershootInterpolator(1.1f) : new DecelerateInterpolator(2f));
         focusAnim.addUpdateListener(an -> setFocusAmount((Float) an.getAnimatedValue()));
+        if (!gained) {
+            // Whatever was interrupted on the way: a card without focus always ends up straight
+            // and at its normal size, never left tilted or stretched.
+            focusAnim.addListener(new android.animation.AnimatorListenerAdapter() {
+                @Override
+                public void onAnimationEnd(android.animation.Animator a) {
+                    if (isFocused()) return;
+                    swingX = swingY = 0;
+                    setRotationX(0);
+                    setRotationY(0);
+                    setScaleX(1);
+                    setScaleY(1);
+                    setTranslationZ(0);
+                }
+            });
+        }
         focusAnim.start();
+        if (swingAnim != null) swingAnim.cancel();
+        if (!gained && (swingX != 0 || swingY != 0)) {
+            // An interrupted swing-in eases back to straight instead of staying tilted.
+            final float fx = swingX, fy = swingY;
+            swingAnim = ValueAnimator.ofFloat(1, 0);
+            swingAnim.setDuration(180);
+            swingAnim.addUpdateListener(an -> {
+                float k = (Float) an.getAnimatedValue();
+                swingX = fx * k;
+                swingY = fy * k;
+                applyRotation();
+            });
+            swingAnim.start();
+        }
         if (gained) {
             // Swing in from the side the focus came from, like a card on a hinge.
-            float swing = direction == FOCUS_RIGHT ? -9 : direction == FOCUS_LEFT ? 9 : 0;
-            float tilt = direction == FOCUS_DOWN ? 7 : direction == FOCUS_UP ? -7 : 0;
-            setRotationY(swing);
-            setRotationX(tilt);
-            animate().rotationY(0).rotationX(0).setDuration(420).setInterpolator(new DecelerateInterpolator(1.6f)).start();
+            final float sy = direction == FOCUS_RIGHT ? -9 : direction == FOCUS_LEFT ? 9 : 0;
+            final float sx = direction == FOCUS_DOWN ? 7 : direction == FOCUS_UP ? -7 : 0;
+            swingAnim = ValueAnimator.ofFloat(1, 0);
+            swingAnim.setDuration(420);
+            swingAnim.setInterpolator(new DecelerateInterpolator(1.6f));
+            swingAnim.addUpdateListener(an -> {
+                float k = (Float) an.getAnimatedValue();
+                swingX = sx * k;
+                swingY = sy * k;
+                applyRotation();
+            });
+            swingAnim.start();
 
             if (sheenAnim != null) sheenAnim.cancel();
             sheenAnim = ValueAnimator.ofFloat(-0.6f, 1.6f);
@@ -114,6 +154,11 @@ final class Tile extends View {
         }
     }
 
+    private void applyRotation() {
+        setRotationY(swingY);
+        setRotationX(swingX);
+    }
+
     private void setFocusAmount(float f) {
         focus = f;
         setScaleX(1 + scaleUp * f);
@@ -126,10 +171,8 @@ final class Tile extends View {
     void nudge(int dx, int dy) {
         float d = home.dp(8);
         animate().cancel();
-        setRotationX(0);
-        setRotationY(0);
-        animate().translationX(dx * d).translationY(dy * d).rotationY(dx * 4).setDuration(80)
-                .withEndAction(() -> animate().translationX(0).translationY(0).rotationY(0).setDuration(200)
+        animate().translationX(dx * d).translationY(dy * d).setDuration(80)
+                .withEndAction(() -> animate().translationX(0).translationY(0).setDuration(200)
                         .setInterpolator(new DecelerateInterpolator()).start())
                 .start();
     }
@@ -174,16 +217,18 @@ final class Tile extends View {
                 fill.setShader(null);
                 fill.setAlpha(255);
             }
-            line.setStrokeWidth(home.dp(1));
-            line.setColor(withAlpha(Color.WHITE, (int) (40 * focus)));
+            // A fine bright ring, a little outside the card.
+            float gap = home.dp(3.5f);
+            line.setStrokeWidth(home.dp(1.5f));
+            line.setColor(withAlpha(Color.WHITE, (int) (210 * Math.min(1, focus))));
             tmp.set(rect);
-            tmp.inset(home.dp(0.5f), home.dp(0.5f));
-            c.drawRoundRect(tmp, radius, radius, line);
+            tmp.inset(-gap, -gap);
+            c.drawRoundRect(tmp, radius + gap, radius + gap, line);
 
             // The name under the card, as on Apple TV.
             label.setAlpha((int) (255 * Math.max(0, Math.min(1, focus * 1.4f))));
             CharSequence name = TextUtils.ellipsize(app.label, label, w * 1.3f, TextUtils.TruncateAt.END);
-            c.drawText(name, 0, name.length(), w / 2f, h + home.dp(20) - (1 - focus) * home.dp(5), label);
+            c.drawText(name, 0, name.length(), w / 2f, h + home.dp(22) - (1 - focus) * home.dp(5), label);
         }
 
         if (moving) {
@@ -195,7 +240,7 @@ final class Tile extends View {
         }
     }
 
-    private static final float HALO = 26;                 // how far the light reaches, dp
+    private static final float HALO = 30;                 // how far the light reaches, dp
     private final Paint haloPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
     private Bitmap haloBmp;
     private int haloColor, haloW, haloH;
@@ -209,7 +254,7 @@ final class Tile extends View {
         Canvas c = new Canvas(b);
         c.scale(q, q);
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        p.setColor(withAlpha(color, 120));
+        p.setColor(withAlpha(color, 150));
         p.setMaskFilter(new BlurMaskFilter(r * 0.6f, BlurMaskFilter.Blur.NORMAL));
         c.drawRoundRect(new RectF(r, r, r + w, r + h), radius, radius, p);
         haloBmp = b;

@@ -66,6 +66,7 @@ final class Sheet extends FrameLayout {
 
     private final Home home;
     private final View scrim, highlight;
+    private final Glass glass;
     private final LinearLayout panel, list;
     private final TextView title, hint;
     private final int width, margin;
@@ -80,7 +81,7 @@ final class Sheet extends FrameLayout {
         margin = h.px(32);
 
         scrim = new View(h);
-        scrim.setBackgroundColor(0x99000000);
+        scrim.setBackgroundColor(0x73000000);
         addView(scrim, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
 
         // The card: as tall as its rows, never taller than the screen minus the margins.
@@ -94,11 +95,8 @@ final class Sheet extends FrameLayout {
         };
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(h.px(22), h.px(30), h.px(22), h.px(22));
-        GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[] {0xFC2C2C31, 0xFA161619});
-        bg.setCornerRadius(h.dp(30));
-        bg.setStroke(Math.max(1, h.px(1)), 0x1FFFFFFF);
-        panel.setBackground(bg);
+        glass = new Glass(panel, h.dp(30), Math.max(1, h.px(1)));
+        panel.setBackground(glass);
         panel.setElevation(h.dp(36));
         panel.setClipToOutline(true);
 
@@ -111,6 +109,10 @@ final class Sheet extends FrameLayout {
 
         ScrollView sv = new ScrollView(h);
         sv.setVerticalScrollBarEnabled(false);
+        // More below (or above) than fits: the edge fades out, so the next entry shows half,
+        // softly, and the list reads as one that goes on.
+        sv.setVerticalFadingEdgeEnabled(true);
+        sv.setFadingEdgeLength(h.px(64));
         sv.setOverScrollMode(OVER_SCROLL_NEVER);
         sv.setClipToPadding(false);
         FrameLayout body = new FrameLayout(h);
@@ -123,6 +125,7 @@ final class Sheet extends FrameLayout {
         body.addView(highlight, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0));
         list = new LinearLayout(h);
         list.setOrientation(LinearLayout.VERTICAL);
+        list.setClipChildren(false);          // a focused key may grow past the edge of the keys
         list.setElevation(h.dp(7));
         body.addView(list);
         sv.addView(body);
@@ -132,6 +135,16 @@ final class Sheet extends FrameLayout {
         LayoutParams lp = new LayoutParams(width, LayoutParams.WRAP_CONTENT, Gravity.END | Gravity.CENTER_VERTICAL);
         lp.setMargins(margin, margin, margin, margin);
         addView(panel, lp);
+    }
+
+    /** Captures the screen behind the menu anew (after the background changed). */
+    void frost() {
+        if (getParent() instanceof android.view.ViewGroup) glass.capture((android.view.ViewGroup) getParent(), this);
+    }
+
+    /** The heading of the menu now shown (to update it only while it is still the same menu). */
+    String heading() {
+        return title.getText().toString();
     }
 
     boolean isOpen() {
@@ -160,18 +173,11 @@ final class Sheet extends FrameLayout {
         title.setText(L.s(heading));
         hint.setText(L.s(sub));
         hint.setVisibility(sub == null ? GONE : VISIBLE);
-        list.removeAllViews();
-        // One spacing rhythm: buttons sit 2 dp apart, a block of notes keeps 14 dp to buttons.
-        for (int i = 0; i < rows.size(); i++) {
-            View v = rowView(rows.get(i));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
-            boolean info = rows.get(i).info, prevInfo = i > 0 && rows.get(i - 1).info;
-            lp.topMargin = i == 0 ? 0 : info != prevInfo ? home.px(14) : home.px(2);
-            list.addView(v, lp);
-        }
+        fill(rows);
         placed = false;
         if (!open) {
             open = true;
+            frost();
             restore = home.getCurrentFocus();
             home.lockContent(true);
             setVisibility(VISIBLE);
@@ -198,6 +204,35 @@ final class Sheet extends FrameLayout {
                 break;
             }
         }
+    }
+
+    private void fill(List<Row> rows) {
+        list.removeAllViews();
+        // One spacing rhythm: buttons sit 2 dp apart, a block of notes keeps 14 dp to buttons.
+        for (int i = 0; i < rows.size(); i++) {
+            View v = rowView(rows.get(i));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+            boolean info = rows.get(i).info, prevInfo = i > 0 && rows.get(i - 1).info;
+            lp.topMargin = i == 0 ? 0 : info != prevInfo ? home.px(14) : home.px(2);
+            list.addView(v, lp);
+        }
+    }
+
+    /**
+     * New rows for the menu that is open (data arrived later), without fading and with the focus
+     * on the same row as before, so nothing jumps under the user's thumb.
+     */
+    void refill(List<Row> rows) {
+        if (!open) return;
+        int at = -1;
+        for (int i = 0; i < list.getChildCount(); i++) if (list.getChildAt(i).hasFocus()) at = i;
+        fill(rows);
+        placed = false;
+        View target = at >= 0 && at < list.getChildCount() && list.getChildAt(at).isFocusable() ? list.getChildAt(at) : null;
+        for (int i = 0; target == null && i < list.getChildCount(); i++) {
+            if (list.getChildAt(i).isFocusable()) target = list.getChildAt(i);
+        }
+        if (target != null) target.requestFocus();
     }
 
     /** Text entry with FoxTV's own keyboard; done gets the text when confirmed. */
@@ -311,8 +346,11 @@ final class Sheet extends FrameLayout {
             int fg = f ? 0xFF0A0A0C : 0xE6FFFFFF;
             if (t != null) t.setTextColor(fg);
             if (iv != null) iv.setColorFilter(fg);
-            v.animate().scaleX(f ? 1.14f : 1f).scaleY(f ? 1.14f : 1f).setDuration(140).start();
+            // Grows a little and lies above its neighbours, without a shadow.
+            v.animate().scaleX(f ? 1.14f : 1f).scaleY(f ? 1.14f : 1f).translationZ(f ? home.dp(2) : 0)
+                    .setDuration(140).start();
         });
+        v.setOutlineProvider(null);
         v.setOnClickListener(x -> action.run());
         return v;
     }

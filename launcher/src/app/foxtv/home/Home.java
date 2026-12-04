@@ -51,8 +51,6 @@ public final class Home extends Activity {
     static volatile boolean inFront;
 
     static final int FAVORITES = 0, RECENTS = 1, ALL = 2, FOLDER = 10;
-    static final int[] ACCENTS = {0xFFFFFFFF, 0xFF4C8DFF, 0xFF3FD0C9, 0xFF5BD67A, 0xFFFFB547, 0xFFFF6FA8, 0xFFA78BFA};
-    static final String[] ACCENT_NAMES = {"Weiß", "Blau", "Türkis", "Grün", "Bernstein", "Rosa", "Violett"};
     static final String[] BG_NAMES = {"Ambient", "Farbverlauf", "Schwarz", "Graphit", "Schiefer", "Mitternacht"};
     static final String[] CLOCK_NAMES = {"System", "24 Stunden", "12 Stunden"};
 
@@ -61,6 +59,7 @@ public final class Home extends Activity {
     private LinearLayout content;
     private final Rect where = new Rect();
     private Ambient ambient;
+
     private TextClock clock;
     private TextView title, meta;
     private TextView favLabel, recentLabel, allLabel;
@@ -96,7 +95,7 @@ public final class Home extends Activity {
     }
 
     int accent() {
-        return ACCENTS[clamp(apps.prefs.getInt("accent", 1), ACCENTS.length)];
+        return 0xFFC7C7CC;          // a neutral light for apps without a colour of their own
     }
 
     private static int clamp(int i, int n) {
@@ -139,12 +138,17 @@ public final class Home extends Activity {
         inFront = true;
         Guard.arrived(this);
         if (weather != null) weather.refresh(false);
-        checkAirPlay();
+        askCapture(false);
         if (current != null) Hue.follow(this, current.app.color);
         watchAirPlay.run();
         if (stale) {
             stale = false;
             refresh();
+        }
+        if (airplayHelpPending) {
+            airplayHelpPending = false;
+            Intent ap = getPackageManager().getLaunchIntentForPackage(AIRPLAY);
+            if (ap != null) airplayHelp(ap);
         }
         if (away) {
             away = false;
@@ -272,6 +276,7 @@ public final class Home extends Activity {
         title.setLetterSpacing(-0.01f);
         title.setShadowLayer(dp(16), 0, dp(2), 0x80000000);
         title.setPadding(px(48), px(50), px(48), 0);
+        title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         content.addView(title);
         meta = Ui.style(new TextView(this), Ui.text, 16, 0xA6FFFFFF);
         meta.setSingleLine();
@@ -353,7 +358,7 @@ public final class Home extends Activity {
         current = null;
 
         for (App a : apps.favorites) addToRow(favRow, tile(a, FAVORITES, true), 176, 99);
-        for (App a : apps.recents) addToRow(recentRow, tile(a, RECENTS, false), 136, 76);
+        for (App a : apps.recents) addToRow(recentRow, tile(a, RECENTS, false), 120, 68);
         folderBox.removeAllViews();
         folderScrolls.clear();
         int f = 0;
@@ -363,7 +368,7 @@ public final class Home extends Activity {
             folderBox.addView(section(e.getKey()));
             HorizontalScrollView hs = row();
             LinearLayout r = (LinearLayout) hs.getChildAt(0);
-            for (App a : e.getValue()) addToRow(r, tile(a, section, false), 136, 76);
+            for (App a : e.getValue()) addToRow(r, tile(a, section, false), 120, 68);
             folderBox.addView(hs);
             folderScrolls.add(hs);
         }
@@ -385,7 +390,7 @@ public final class Home extends Activity {
 
     private void addToRow(LinearLayout row, Tile t, int w, int h) {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(px(w), px(h));
-        lp.rightMargin = px(22);
+        lp.rightMargin = px(w < 136 ? 20 : 24);
         row.addView(t, lp);
     }
 
@@ -495,9 +500,10 @@ public final class Home extends Activity {
     }
 
     void chipFocused(Chip c) {
+        if (c == lightChip) preloadScenes(null);
         ambient.show(null, 0);       // the top bar is a calm zone: the app colour fades out
         current = null;
-        String sub = c == optionsChip ? "Aussehen, Ordner, Wetter"
+        String sub = c == optionsChip ? "Startseite anpassen"
                 : c == castChip ? "Vom Handy auf den Fernseher"
                 : c == searchChip ? "Apps nach Namen finden"
                 : c == lightChip ? (Hue.paired(this) ? apps.prefs.getString("hue.roomName", "Philips Hue") : "Philips Hue verbinden")
@@ -567,6 +573,10 @@ public final class Home extends Activity {
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
+        return keys(e);
+    }
+
+    private boolean keys(KeyEvent e) {
         int code = e.getKeyCode();
         boolean down = e.getAction() == KeyEvent.ACTION_DOWN;
 
@@ -714,8 +724,6 @@ public final class Home extends Activity {
         }));
         rows.add(new Sheet.Row("Hintergrund", () -> BG_NAMES[clamp(apps.prefs.getInt("bg", 0), BG_NAMES.length)],
                 d -> step("bg", d, BG_NAMES.length)));
-        rows.add(new Sheet.Row("Akzentfarbe", () -> ACCENT_NAMES[clamp(apps.prefs.getInt("accent", 1), ACCENTS.length)],
-                d -> step("accent", d, ACCENTS.length)));
         rows.add(new Sheet.Row("Uhr", () -> CLOCK_NAMES[clamp(apps.prefs.getInt("clock", 0), 3)],
                 d -> step("clock", d, 3)));
         rows.add(Sheet.Row.link("Wetter", apps.prefs.getString("w.name", "Aus"), this::weatherMenu));
@@ -745,7 +753,7 @@ public final class Home extends Activity {
     private static boolean reopenOptions;
 
     private void step(String key, int d, int n) {
-        apps.prefs.edit().putInt(key, clamp(apps.prefs.getInt(key, key.equals("accent") ? 1 : 0) + d, n)).apply();
+        apps.prefs.edit().putInt(key, clamp(apps.prefs.getInt(key, 0) + d, n)).apply();
         applyPrefs();
     }
 
@@ -757,6 +765,8 @@ public final class Home extends Activity {
         clock.setFormat12Hour(c == 1 ? h24 : h12);
         for (Tile t : tiles) t.invalidate();
         if (current != null) showAmbient(current.app);
+        // The frosted menu shows the screen behind it: capture it again once the new look is in.
+        if (sheet != null && sheet.isOpen()) getWindow().getDecorView().postDelayed(sheet::frost, 900);
     }
 
     private void hiddenApps() {
@@ -791,7 +801,7 @@ public final class Home extends Activity {
                 return rows;
             }
             for (final App a : matches(q)) {
-                if (rows.size() == 3) break;
+                if (rows.size() == 5) break;
                 rows.add(new Sheet.Row(a.label, () -> launchApp(a)));
             }
             if (rows.isEmpty()) rows.add(Sheet.Row.info("Keine App gefunden"));
@@ -898,17 +908,10 @@ public final class Home extends Activity {
         final Intent airplay = pm.getLeanbackLaunchIntentForPackage(AIRPLAY) != null
                 ? pm.getLeanbackLaunchIntentForPackage(AIRPLAY) : pm.getLaunchIntentForPackage(AIRPLAY);
         if (airplay != null) {
-            // The receiver runs in the background (see foxtv.sh airplay) and opens full screen by
-            // itself when an iPhone connects; its own settings screen is only a fallback.
+            // Started on demand (airplayOn); then it opens full screen by itself when an iPhone
+            // connects. Its own settings screen is only a fallback.
             if (airplayLive) rows.add(Sheet.Row.link("iPhone & iPad", "Läuft", () -> open(airplay)));
-            else rows.add(Sheet.Row.link("iPhone & iPad", "Bereit", () -> {
-                List<Sheet.Row> r = new ArrayList<>();
-                r.add(Sheet.Row.info("Am iPhone: Kontrollzentrum ›"));
-                r.add(Sheet.Row.info("Bildschirmsynchronisierung › FoxTV"));
-                r.add(new Sheet.Row("Empfänger-Einstellungen", () -> open(airplay)));
-                sheet.open("AirPlay", "Läuft im Hintergrund", r);
-                sheet.back(this::cast);
-            }));
+            else rows.add(new Sheet.Row("iPhone & iPad", () -> airplayOn(airplay)));
         } else {
             rows.add(Sheet.Row.link("iPhone & iPad", "Einrichten", () -> {
                 List<Sheet.Row> r = new ArrayList<>();
@@ -1001,43 +1004,58 @@ public final class Home extends Activity {
         return v;
     }
 
-    private long airplayChecked;
-    private static int airplayKicks;
+    /** Set while the receiver is started on demand; Home shows the AirPlay help when it is back. */
+    private boolean airplayHelpPending;
+
+    private static boolean airplayUp() {
+        try (java.net.Socket sock = new java.net.Socket()) {
+            sock.connect(new java.net.InetSocketAddress("127.0.0.1", 7000), 300);
+            return true;
+        } catch (java.io.IOException e) {
+            return false;
+        }
+    }
 
     /**
-     * Keeps the AirPlay receiver reachable. Fire OS does not always let it start at boot or keep
-     * it running; when nothing answers on its port (7000, on this device only), it is started
-     * once under Guard's black cover and FoxTV comes straight back. At most once a minute.
+     * "iPhone & iPad": the receiver runs only once asked for, like Android's mirroring, so nothing
+     * starts with the TV and no iPhone knocks on it at boot. If its server is not up yet, the
+     * receiver is opened under Guard's black cover (it starts its server when opened) and FoxTV
+     * comes back as soon as the server answers, with the instructions.
      */
-    private void checkAirPlay() {
-        long now = System.currentTimeMillis();
-        if (now - airplayChecked < 60_000 || airplayKicks >= 3) return;
-        airplayChecked = now;
-        final Intent ap = getPackageManager().getLaunchIntentForPackage(AIRPLAY);
-        if (ap == null) return;
-        Net.async(() -> {
-            try (java.net.Socket sock = new java.net.Socket()) {
-                sock.connect(new java.net.InetSocketAddress("127.0.0.1", 7000), 400);
-                return Boolean.TRUE;
-            } catch (java.io.IOException e) {
-                return Boolean.FALSE;
+    private void airplayOn(final Intent ap) {
+        Net.async(Home::airplayUp, up -> {
+            if (Boolean.TRUE.equals(up) || !Guard.ready()) {
+                airplayHelp(ap);
+                if (!Boolean.TRUE.equals(up)) open(ap);           // no cover available: open it plainly
+                return;
             }
-        }, up -> {
-            if (!Boolean.FALSE.equals(up) || !inFront) return;
-            if (Guard.ready() && !sheet.isOpen()) {
-                // At most three tries per start of the TV, five minutes apart: if the receiver
-                // does not come up, FoxTV stops trying instead of flashing black every minute.
-                airplayKicks++;
-                airplayChecked = System.currentTimeMillis() + 4 * 60_000;
-                Guard.kick(this, ap);
-            } else {
-                // Guard binds a few seconds after boot: try again shortly.
-                airplayChecked = 0;
-                getWindow().getDecorView().postDelayed(() -> {
-                    if (inFront) checkAirPlay();
-                }, 3000);
+            airplayHelpPending = true;
+            Guard.warmUp();
+            try {
+                startActivity(new Intent(ap).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION));
+            } catch (RuntimeException e) {
+                airplayHelpPending = false;
+                return;
             }
+            pollAirPlay(0);
         });
+    }
+
+    private void pollAirPlay(final int n) {
+        Net.async(Home::airplayUp, up -> {
+            if (inFront) return;                                  // Guard already brought FoxTV back
+            if (Boolean.TRUE.equals(up) || n >= 25) Guard.bringHome();
+            else getWindow().getDecorView().postDelayed(() -> pollAirPlay(n + 1), 250);
+        });
+    }
+
+    private void airplayHelp(final Intent ap) {
+        List<Sheet.Row> r = new ArrayList<>();
+        r.add(Sheet.Row.info("Am iPhone: Kontrollzentrum ›"));
+        r.add(Sheet.Row.info("Bildschirmsynchronisierung › FoxTV"));
+        r.add(new Sheet.Row("Empfänger-Einstellungen", () -> open(ap)));
+        sheet.open("AirPlay", "Bereit", r);
+        sheet.back(this::cast);
     }
 
     /** Fire TV's own Miracast receiver ("Display Mirroring"), if this build lets apps open it. */
@@ -1060,6 +1078,22 @@ public final class Home extends Activity {
 
     // ---------------------------------------------------------------- Philips Hue
 
+    /** Scenes of the chosen room, loaded ahead (when the light button gets focus), so the menu opens complete. */
+    private List<Hue.Item> sceneCache;
+    private String sceneCacheRoom;
+
+    private void preloadScenes(final Runnable then) {
+        final String room = apps.prefs.getString("hue.room", "");
+        if (!Hue.paired(this) || room.isEmpty()) return;
+        Hue.scenes(this, room, scenes -> {
+            if (scenes != null) {
+                sceneCache = scenes;
+                sceneCacheRoom = room;
+            }
+            if (then != null) then.run();
+        });
+    }
+
     private void light() {
         if (!Hue.paired(this)) {
             hueSetup();
@@ -1070,30 +1104,57 @@ public final class Home extends Activity {
             hueRooms();
             return;
         }
+        boolean cached = sceneCache != null && room.equals(sceneCacheRoom);
+        sheet.open("Licht", apps.prefs.getString("hue.roomName", ""), lightRows(cached ? sceneCache : null, false));
+        if (!cached) {
+            // Not loaded yet: the menu is already complete, only "Szenen" fills in (or says why not).
+            Hue.scenes(this, room, scenes -> {
+                if (!sheet.isOpen() || !L.s("Licht").equals(sheet.heading())) return;
+                if (scenes != null) {
+                    sceneCache = scenes;
+                    sceneCacheRoom = room;
+                }
+                // Same rows, same place: the focus stays where the user is.
+                sheet.refill(lightRows(scenes, scenes == null));
+            });
+        } else {
+            preloadScenes(null);                             // keep it fresh for next time
+        }
+    }
+
+    /** The scenes as loaded so far (the menu may have opened before they arrived). */
+    private List<Hue.Item> knownScenes(List<Hue.Item> shown) {
+        if (shown != null) return shown;
+        return sceneCache != null && apps.prefs.getString("hue.room", "").equals(sceneCacheRoom) ? sceneCache : null;
+    }
+
+    private List<Sheet.Row> lightRows(final List<Hue.Item> scenes, boolean failed) {
         final String roomName = apps.prefs.getString("hue.roomName", "");
-        sheet.open("Licht", roomName, new ArrayList<Sheet.Row>());
-        Hue.scenes(this, room, scenes -> {
-            if (!sheet.isOpen()) return;
-            List<Sheet.Row> rows = new ArrayList<>();
-            if (scenes == null) {
-                rows.add(Sheet.Row.info("Bridge antwortet nicht"));
-                rows.add(new Sheet.Row("Erneut versuchen", this::light));
-            } else {
-                rows.add(Sheet.Row.link("Szenen", String.valueOf(scenes.size()), () -> hueScenes(roomName, scenes)));
-            }
-            rows.add(new Sheet.Row("Licht an", () -> Hue.lights(this, true)));
-            rows.add(new Sheet.Row("Licht aus", () -> Hue.lights(this, false)));
-            rows.add(new Sheet.Row("Automatik", () -> Hue.AUTO_NAMES[clamp(apps.prefs.getInt("hue.auto", 0), 3)],
-                    d -> apps.prefs.edit().putInt("hue.auto", clamp(apps.prefs.getInt("hue.auto", 0) + d, 3)).apply()));
-            rows.add(Sheet.Row.link("Beim Schauen", sceneName("hue.watch", "Aus"), () -> hueChoose("hue.watch", scenes, true)));
-            rows.add(Sheet.Row.link("Startseite", sceneName("hue.home", "Wie vorher"), () -> hueChoose("hue.home", scenes, false)));
-            rows.add(Sheet.Row.link("Raum", roomName, this::hueRooms));
-            rows.add(new Sheet.Row("Trennen", () -> {
-                Hue.unpair(this);
-                Toast.makeText(this, L.s("Hue getrennt"), Toast.LENGTH_SHORT).show();
+        List<Sheet.Row> rows = new ArrayList<>();
+        if (failed) {
+            rows.add(Sheet.Row.info("Bridge antwortet nicht"));
+            rows.add(new Sheet.Row("Erneut versuchen", this::light));
+        } else {
+            rows.add(Sheet.Row.link("Szenen", scenes == null ? "…" : String.valueOf(scenes.size()), () -> {
+                List<Hue.Item> now = knownScenes(scenes);
+                if (now != null) hueScenes(roomName, now);
             }));
-            sheet.open("Licht", roomName, rows);
-        });
+        }
+        rows.add(new Sheet.Row("Licht an", () -> Hue.lights(this, true)));
+        rows.add(new Sheet.Row("Licht aus", () -> Hue.lights(this, false)));
+        rows.add(new Sheet.Row("Automatik", () -> Hue.AUTO_NAMES[clamp(apps.prefs.getInt("hue.auto", 0), 3)],
+                d -> apps.prefs.edit().putInt("hue.auto", clamp(apps.prefs.getInt("hue.auto", 0) + d, 3)).apply()));
+        rows.add(new Sheet.Row("Zeitraum", () -> Hue.WHEN_NAMES[clamp(apps.prefs.getInt("hue.when", 0), 2)],
+                d -> apps.prefs.edit().putInt("hue.when", clamp(apps.prefs.getInt("hue.when", 0) + d, 2)).apply()));
+        rows.add(Sheet.Row.link("Beim Schauen", sceneName("hue.watch", "Aus"), () -> hueChoose("hue.watch", knownScenes(scenes), true)));
+        rows.add(Sheet.Row.link("Startseite", sceneName("hue.home", "Wie vorher"), () -> hueChoose("hue.home", knownScenes(scenes), false)));
+        rows.add(Sheet.Row.link("Raum", roomName, this::hueRooms));
+        rows.add(new Sheet.Row("Trennen", () -> {
+            Hue.unpair(this);
+            sceneCache = null;
+            Toast.makeText(this, L.s("Hue getrennt"), Toast.LENGTH_SHORT).show();
+        }));
+        return rows;
     }
 
     private void hueScenes(String roomName, List<Hue.Item> scenes) {
@@ -1109,6 +1170,7 @@ public final class Home extends Activity {
         if (key.equals("hue.home") && (id.isEmpty() || id.equals(Hue.RESTORE))) return "Wie vorher";
         if (id.equals(Hue.KEEP)) return "Unverändert";
         if (id.equals(Hue.SYNC)) return "Kachelfarbe";
+        if (id.equals(Hue.SCREEN)) return "Licht folgt Bild";
         if (id.equals("off")) return "Aus";
         if (id.equals("on")) return "An";
         return apps.prefs.getString(key + "Name", "Szene");
@@ -1117,6 +1179,7 @@ public final class Home extends Activity {
     private void hueChoose(final String key, List<Hue.Item> scenes, boolean watch) {
         List<Sheet.Row> rows = new ArrayList<>();
         if (watch) {
+            rows.add(Sheet.Row.link("Licht folgt Bild", apps.prefs.getString("hue.entName", ""), this::hueSyncSetup));
             rows.add(new Sheet.Row("Licht aus", () -> {
                 apps.prefs.edit().putString(key, "off").apply();
                 light();
@@ -1150,6 +1213,80 @@ public final class Home extends Activity {
         }
         sheet.open(watch ? "Beim Schauen" : "Startseite", watch ? "Wenn eine App startet" : "Zurück mit HOME", rows);
         sheet.back(this::light);
+    }
+
+    /**
+     * "Licht folgt Bild": needs the entertainment key (pairings before this version lack it), an
+     * entertainment area from the Hue app, and the permission to read the screen.
+     */
+    private void hueSyncSetup() {
+        if (!Hue.canStream(this)) {
+            List<Sheet.Row> rows = new ArrayList<>();
+            rows.add(Sheet.Row.info("Einmal neu koppeln, dann geht es"));
+            rows.add(new Sheet.Row("Neu koppeln", this::hueSetup));
+            sheet.open("Licht folgt Bild", null, rows);
+            sheet.back(this::light);
+            return;
+        }
+        sheet.open("Licht folgt Bild", "Entertainment-Bereich", new ArrayList<Sheet.Row>());
+        Hue.entertainment(this, areas -> {
+            if (!sheet.isOpen()) return;
+            List<Sheet.Row> rows = new ArrayList<>();
+            if (areas == null) {
+                rows.add(Sheet.Row.info("Bridge antwortet nicht"));
+            } else if (areas.isEmpty()) {
+                rows.add(Sheet.Row.info("In der Hue-App anlegen:"));
+                rows.add(Sheet.Row.info("Einstellungen › Entertainment-Bereiche"));
+            } else {
+                for (final Hue.Item a : areas) {
+                    rows.add(Sheet.Row.link(a.name, a.extra + (L.en ? " lights" : " Lampen"), () -> {
+                        apps.prefs.edit().putString("hue.watch", Hue.SCREEN).putString("hue.ent", a.id)
+                                .putString("hue.entName", a.name).apply();
+                        askCapture(true);
+                        light();
+                    }));
+                }
+            }
+            rows.add(Sheet.Row.info("Nicht bei Netflix, Prime & Co. (Kopierschutz)"));
+            sheet.open("Licht folgt Bild", "Entertainment-Bereich", rows);
+            sheet.back(this::light);
+        });
+    }
+
+    private static final int CAPTURE = 7;
+    private static boolean captureTried;
+
+    /**
+     * Gets the permission to read the screen for "Licht folgt Bild". foxtv.sh allows it once, so
+     * the request then returns at once without a dialog; without that, Fire OS asks, and FoxTV
+     * only asks when the user just chose the feature (asked), never by itself on every start.
+     */
+    private void askCapture(boolean asked) {
+        if (!Hue.SCREEN.equals(apps.prefs.getString("hue.watch", "")) || HueSync.hasGrant()) return;
+        if (!asked && (captureTried || !captureAllowed())) return;
+        captureTried = true;                                  // automatically only once, never in a loop
+        try {
+            android.media.projection.MediaProjectionManager m = (android.media.projection.MediaProjectionManager)
+                    getSystemService(MEDIA_PROJECTION_SERVICE);
+            startActivityForResult(m.createScreenCaptureIntent(), CAPTURE);
+        } catch (RuntimeException ignored) {
+        }
+    }
+
+    private boolean captureAllowed() {
+        try {
+            android.app.AppOpsManager ops = (android.app.AppOpsManager) getSystemService(APP_OPS_SERVICE);
+            return ops.checkOpNoThrow("android:project_media", android.os.Process.myUid(), getPackageName())
+                    == android.app.AppOpsManager.MODE_ALLOWED;
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request == CAPTURE && result == RESULT_OK && data != null) HueSync.granted(result, data);
     }
 
     private void hueRooms() {
@@ -1249,6 +1386,8 @@ public final class Home extends Activity {
     }
 
     private void open(Intent i) {
+        String target = i.getComponent() != null ? i.getComponent().getPackageName() : i.getPackage();
+        if (AIRPLAY.equals(target)) Guard.openedByUser();   // stays open, even without a stream
         try {
             startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         } catch (ActivityNotFoundException | SecurityException e) {

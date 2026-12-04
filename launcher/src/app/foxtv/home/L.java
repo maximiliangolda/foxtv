@@ -74,7 +74,6 @@ final class L {
             "Suchen", "Search", "Streamen", "Cast", "Licht", "Lights", "Optionen", "Options",
             "Einstellungen", "Settings", "Apps nach Namen finden", "Find apps by name",
             "Vom Handy auf den Fernseher", "From your phone to the TV",
-            "Aussehen, Ordner, Wetter", "Look, folders, weather",
             "Philips Hue verbinden", "Connect Philips Hue", "Fire TV-Einstellungen", "Fire TV settings",
             "Favorit", "Favorite", "Gerade eben geöffnet", "Just opened", "Noch nicht geöffnet", "Not opened yet",
             "☰ auf einer App drücken, um sie hier anzuheften", "press ☰ on an app to pin it here",
@@ -84,14 +83,14 @@ final class L {
             "Öffnen", "Open", "Aus Favoriten", "Remove from favorites", "Zu Favoriten", "Add to favorites",
             "Verschieben", "Move", "Ordner", "Folder", "Ausblenden", "Hide", "App-Info", "App info");
         put(// options
-            "Hintergrund", "Background", "Akzentfarbe", "Accent color", "Uhr", "Clock", "Sprache", "Language",
+            "Hintergrund", "Background", "Uhr", "Clock", "Sprache", "Language",
             "Wetter", "Weather", "Ausgeblendet", "Hidden", "Verlauf löschen", "Clear history",
             "Pro-Tasten 1 & 2", "Pro buttons 1 & 2", "Amazon-Startseite", "Amazon home screen",
             "Ambient", "Ambient", "Farbverlauf", "Gradient", "Schwarz", "Black", "Graphit", "Graphite",
             "Schiefer", "Slate", "Mitternacht", "Midnight",
-            "Weiß", "White", "Blau", "Blue", "Türkis", "Turquoise", "Grün", "Green", "Bernstein", "Amber",
-            "Rosa", "Pink", "Violett", "Violet", "24 Stunden", "24-hour", "12 Stunden", "12-hour",
-            "OK zeigt sie wieder", "OK shows it again", "Keine ausgeblendeten Apps", "No hidden apps");
+            "24 Stunden", "24-hour", "12 Stunden", "12-hour",
+            "OK zeigt sie wieder", "OK shows it again", "Keine ausgeblendeten Apps", "No hidden apps",
+            "Startseite anpassen", "Customize the home screen");
         put(// search
             "App-Name", "App name", "Keine App gefunden", "No app found", "Neue Suche", "New search",
             "Filme & Serien: Mikrofon-Taste", "Movies & shows: microphone button");
@@ -125,7 +124,13 @@ final class L {
             "Knopf auf der Bridge drücken, dann:", "Press the button on the bridge, then:",
             "Verbinden", "Connect", "Koppeln", "Pair", "Mit Hue verbunden", "Connected to Hue",
             "Knopf noch nicht gedrückt", "Button not pressed yet", "Hue getrennt", "Hue disconnected",
-            "Bridge nicht erreichbar", "Bridge unreachable", "Fehler", "Error");
+            "Bridge nicht erreichbar", "Bridge unreachable", "Fehler", "Error",
+            "Zeitraum", "When", "Immer", "Always", "Abends", "Evenings",
+            "Licht folgt Bild", "Light follows picture", "Entertainment-Bereich", "Entertainment area",
+            "Einmal neu koppeln, dann geht es", "Pair once more to use it", "Neu koppeln", "Pair again",
+            "In der Hue-App anlegen:", "Create one in the Hue app:",
+            "Einstellungen › Entertainment-Bereiche", "Settings › Entertainment areas",
+            "Nicht bei Netflix, Prime & Co. (Kopierschutz)", "Not with Netflix, Prime & co. (copy protection)");
         put(// weather
             "Ort suchen …", "Search place …", "Stadt", "City", "Suche …", "Searching …",
             "Nichts gefunden", "Nothing found", "Ort wählen", "Choose place", "Kein Ort", "No place");
