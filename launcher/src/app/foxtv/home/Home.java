@@ -623,6 +623,8 @@ public final class Home extends Activity {
         }
         ambient.setAlpha(0);
         ambient.animate().alpha(1).setDuration(600).start();
+        ambient.fx.setAlpha(0);                              // the weather comes in with its sky
+        ambient.fx.animate().alpha(1).setDuration(600).start();
     }
 
     private String describe(App a) {

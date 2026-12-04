@@ -110,6 +110,7 @@ final class Tile extends View {
                     setScaleX(1);
                     setScaleY(1);
                     setTranslationZ(0);
+                    invalidateRow();
                 }
             });
         }
@@ -161,6 +162,12 @@ final class Tile extends View {
     private void applyRotation() {
         setRotationY(swingY);
         setRotationX(swingX);
+        invalidateRow();
+    }
+
+    /** The row paints this card's light (drawGlows): it must follow every move of the card. */
+    private void invalidateRow() {
+        if (getParent() instanceof View) ((View) getParent()).invalidate();
     }
 
     private void setFocusAmount(float f) {
@@ -169,13 +176,14 @@ final class Tile extends View {
         setScaleY(1 + scaleUp * f);
         setTranslationZ(home.dp(8) * f);                   // a gentle lift; the light does the rest
         invalidate();
-        if (getParent() instanceof View) ((View) getParent()).invalidate();   // the row paints the light
+        invalidateRow();
     }
 
     /** A short bump when there is nowhere further to go. */
     void nudge(int dx, int dy) {
         float d = home.dp(8);
         animate().cancel();
+        animate().setUpdateListener(a -> invalidateRow());
         animate().translationX(dx * d).translationY(dy * d).setDuration(80)
                 .withEndAction(() -> animate().translationX(0).translationY(0).setDuration(200)
                         .setInterpolator(new DecelerateInterpolator()).start())

@@ -21,9 +21,8 @@ import java.util.Random;
  *
  * Light on purpose: clouds and fog are painted once into small bitmaps that are then only moved;
  * rain and snow are at most 120 short lines or dots. It runs 10 times a second (25 with rain,
- * 20 with snow), and only while
- * "Himmel" is chosen, the home screen is in front and "Bewegter Hintergrund" is on; otherwise
- * it shows one still picture.
+ * 20 with snow), and only while "Himmel" is chosen, the home screen is in front and "Bewegter
+ * Hintergrund" is on; otherwise it shows one still picture.
  */
 final class SkyFx extends View {
     static final int CLEAR = 0, PARTLY = 1, CLOUDY = 2, FOG = 3, DRIZZLE = 4, RAIN = 5, SNOW = 7, THUNDER = 8;
@@ -194,9 +193,9 @@ final class SkyFx extends View {
     /**
      * A strip as wide as the screen of soft, overlapping puffs (clouds or fog), painted at a
      * quarter of the size. Puffs near an edge are painted again on the other side, so the strip
-     * repeats without a seam while it drifts.
+     * repeats without a seam while it drifts. rx: puff size as part of the width; flat: height
+     * of a puff to its width.
      */
-    /** rx: puff size as part of the width; flat: height of a puff to its width. */
     private Bitmap strip(int w, int h, int clusters, int tint, float alpha, float yFrom, float yTo, float rx, float flat) {
         float q = 0.25f;
         Bitmap b = Bitmap.createBitmap(Math.max(1, Math.round(w * q)), Math.max(1, Math.round(h * q)), Bitmap.Config.ARGB_8888);

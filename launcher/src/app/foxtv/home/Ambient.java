@@ -207,10 +207,13 @@ final class Ambient extends View {
         super.onDetachedFromWindow();
     }
 
-    /** Every frame is opaque: no offscreen layer needed when the whole screen fades in. */
+    /**
+     * One opaque frame needs no offscreen layer when the view fades in. While two frames
+     * cross-fade, it does: drawn one by one at a lowered alpha they would add up and flash.
+     */
     @Override
     public boolean hasOverlappingRendering() {
-        return false;
+        return prevFrame != null;
     }
 
     @Override
