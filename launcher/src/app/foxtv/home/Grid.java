@@ -34,6 +34,12 @@ final class Grid extends ViewGroup {
         setMeasuredDimension(width, height);
     }
 
+    /** Faded (depth()), the grid must not be cut to its bounds: the focused card's glow spills out. */
+    @Override
+    public boolean hasOverlappingRendering() {
+        return false;
+    }
+
     @Override
     protected void dispatchDraw(android.graphics.Canvas c) {
         Tile.drawGlows(this, c);                         // the focused card's light, behind all cards

@@ -270,6 +270,7 @@ public final class Home extends Activity {
         wLp.rightMargin = px(14);
         status.addView(weather, wLp);
         clock = Ui.style(new TextClock(this), Ui.display, 20, Color.WHITE);
+        clock.setFontFeatureSettings("tnum");                 // equal-width digits: the pill keeps its width
         status.addView(clock);
         LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(-2, px(40));
         sLp.leftMargin = px(18);
@@ -356,6 +357,13 @@ public final class Home extends Activity {
             @Override
             protected int computeScrollDeltaToGetChildRectOnScreen(Rect r) {
                 return 0;
+            }
+
+            // While a row fades (depth()), Android would otherwise paint it into a layer the size
+            // of the row and cut off the focused card's glow until the fade ends.
+            @Override
+            public boolean hasOverlappingRendering() {
+                return false;
             }
         };
         s.setHorizontalScrollBarEnabled(false);
@@ -569,10 +577,10 @@ public final class Home extends Activity {
 
     /** A menu opens: the home screen recedes a little, like a window behind a dialog. */
     void recede(boolean back) {
-        scroll.setPivotX(scroll.getWidth() / 2f);
-        scroll.setPivotY(scroll.getHeight() / 2f);
+        // Dimmed, not shrunk: shrinking would pull in the screen edge where the rows are cut off
+        // and show it as a frame.
         scroll.animate().cancel();
-        scroll.animate().scaleX(back ? 0.965f : 1f).scaleY(back ? 0.965f : 1f).setDuration(back ? 380 : 260)
+        scroll.animate().alpha(back ? 0.55f : 1f).setDuration(back ? 380 : 260)
                 .setInterpolator(new DecelerateInterpolator(2f)).start();
     }
 
@@ -1099,7 +1107,7 @@ public final class Home extends Activity {
             else Toast.makeText(this, L.s("HOME gedrückt halten › Spiegeln"), Toast.LENGTH_LONG).show();
         }));
         if (airplay != null) rows.add(Sheet.Row.info("iPhone: Bildschirmsynchronisierung › FoxTV"));
-        rows.add(Sheet.Row.info("YouTube & Netflix: Cast-Symbol in der App"));
+        rows.add(Sheet.Row.info("Streaming-Apps: Cast-Symbol in der App"));
         sheet.open("Streamen", "Im selben WLAN", rows);
     }
 

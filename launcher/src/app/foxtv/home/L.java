@@ -102,7 +102,7 @@ final class L {
             "Einrichten", "Set up", "Am PC einmal ausführen:", "Run once on your PC:",
             "Empfänger für iPhone & iPad", "Receiver for iPhone & iPad",
             "HOME gedrückt halten › Spiegeln", "Hold HOME › Mirroring",
-            "YouTube & Netflix: Cast-Symbol in der App", "YouTube & Netflix: cast icon in the app",
+            "Streaming-Apps: Cast-Symbol in der App", "Streaming apps: cast icon in the app",
             "Im selben WLAN", "On the same Wi-Fi", "iPhone: Bildschirmsynchronisierung › FoxTV", "iPhone: Screen Mirroring › FoxTV", "Läuft", "Playing",
             "AirPlay läuft  ·  Vollbild", "AirPlay playing  ·  Full screen",
             "Übertragung vom iPhone", "Streaming from iPhone");

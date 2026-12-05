@@ -42,6 +42,7 @@ final class Weather extends View {
         super(h);
         home = h;
         text.setTypeface(Ui.display);
+        text.setFontFeatureSettings("tnum");                  // equal-width digits, like the clock
         text.setTextSize(h.dp(20));
         text.setColor(0xE6FFFFFF);
         load();

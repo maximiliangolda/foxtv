@@ -158,7 +158,7 @@ final class SkyFx extends View {
         // Rain and snow.
         int n = 0;
         if (c == DRIZZLE) n = 40 + 15 * s;
-        else if (c == RAIN || c == THUNDER) n = 50 + 35 * s;
+        else if (c == RAIN || c == THUNDER) n = 45 + 30 * s;
         else if (c == SNOW) n = 40 + 25 * s;
         if (n > 0) {
             x = new float[n];
@@ -236,7 +236,7 @@ final class SkyFx extends View {
             size[i] = h * (0.008f + rnd.nextFloat() * 0.008f);
         } else {                                                     // rain
             v[i] = h * (1.1f + rnd.nextFloat() * 0.4f + 0.15f * s);
-            size[i] = h * (0.022f + rnd.nextFloat() * 0.02f + 0.006f * s);
+            size[i] = h * (0.014f + rnd.nextFloat() * 0.014f + 0.004f * s);
         }
     }
 
@@ -287,11 +287,16 @@ final class SkyFx extends View {
                     drop.setColor(Tile.withAlpha(0xFFF2F6FF, Math.round(170 * fade)));
                     canvas.drawCircle(x[i], y[i], size[i], drop);
                 } else {
+                    // A fine drop: bright at its head, its tail fading upwards, so the rain reads as
+                    // falling drops and not as stripes.
                     drop.setStyle(Paint.Style.STROKE);
-                    drop.setStrokeWidth(c == DRIZZLE ? 1.6f : 2f);
-                    int a = c == DRIZZLE ? 55 : 70 + 12 * s;
+                    drop.setStrokeWidth(c == DRIZZLE ? 1.3f : 1.5f);
+                    int a = c == DRIZZLE ? 50 : 62 + 10 * s;
+                    float hx = x[i] - size[i] * slant * 0.4f, hy = y[i] - size[i] * 0.4f;
                     drop.setColor(Tile.withAlpha(0xFFBFD0E6, Math.round(a * fade)));
-                    canvas.drawLine(x[i], y[i], x[i] - size[i] * slant, y[i] - size[i], drop);
+                    canvas.drawLine(x[i], y[i], hx, hy, drop);
+                    drop.setColor(Tile.withAlpha(0xFFBFD0E6, Math.round(a * 0.35f * fade)));
+                    canvas.drawLine(hx, hy, x[i] - size[i] * slant, y[i] - size[i], drop);
                 }
             }
         }
