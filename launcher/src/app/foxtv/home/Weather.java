@@ -53,7 +53,7 @@ final class Weather extends View {
 
     private void load() {
         SharedPreferences s = prefs();
-        temp = s.getString("w.temp", "").replace('-', '\u2013');   // a minus of digit width (the font has no U+2212)
+        temp = s.getString("w.temp", "");
         code = s.getInt("w.code", -1);
         day = s.getBoolean("w.day", true);
         setVisibility(s.contains("w.lat") && !temp.isEmpty() ? VISIBLE : GONE);
