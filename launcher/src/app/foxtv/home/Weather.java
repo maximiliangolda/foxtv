@@ -25,7 +25,7 @@ final class Weather extends View {
     private static final long EVERY_MS = 30 * 60 * 1000L;
 
     private final Home home;
-    private final Paint text = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint text = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
     private String temp = "";
     private int code = -1;
     private boolean day = true;
@@ -42,9 +42,8 @@ final class Weather extends View {
         super(h);
         home = h;
         text.setTypeface(Ui.display);
-        text.setFontFeatureSettings("tnum");                  // equal-width digits, like the clock
         text.setTextSize(h.dp(20));
-        text.setColor(0xE6FFFFFF);
+        text.setColor(0xFFFFFFFF);                           // the same white as the clock beside it
         load();
     }
 
@@ -54,7 +53,7 @@ final class Weather extends View {
 
     private void load() {
         SharedPreferences s = prefs();
-        temp = s.getString("w.temp", "");
+        temp = s.getString("w.temp", "").replace('-', '\u2013');   // a minus of digit width (the font has no U+2212)
         code = s.getInt("w.code", -1);
         day = s.getBoolean("w.day", true);
         setVisibility(s.contains("w.lat") && !temp.isEmpty() ? VISIBLE : GONE);
