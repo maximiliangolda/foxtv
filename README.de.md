@@ -80,7 +80,8 @@ Launcher), mit eigenem Design für OLED-Fernseher.
 - **Streamen** (Bildschirm-Symbol oben): iPhone/iPad per **AirPlay** über den quelloffenen Empfänger
   [jqssun/android-airplay-server](https://github.com/jqssun/android-airplay-server) (`./foxtv.sh airplay`),
   Android-Handys per Fire-TV-Bildschirmspiegelung, YouTube/Netflix wie gewohnt per Cast-Symbol.
-- **App-Ordner:** ☰ auf einer App › Ordner – jeder Ordner wird eine eigene Reihe.
+- **App-Ordner:** ☰ auf einer App › Ordner. Ein Ordner bekommt eine eigene Reihe; ab zwei Ordnern teilen sie
+  sich eine Reihe „Ordner“ mit kleinen Karten samt Vorschau ihrer Apps – OK öffnet einen Ordner, ☰ bearbeitet ihn.
 - **Wetter** neben der Uhr (Optionen › Wetter › Ort suchen). Die Pille lässt sich anwählen (rechts neben
   den Einstellungen): OK zeigt die nächsten Stunden und vier Tage.
 - **Speicher:** Optionen zeigen den freien Platz, das App-Menü (☰) die Größe der App samt Daten und Cache

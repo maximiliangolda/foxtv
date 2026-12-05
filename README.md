@@ -82,7 +82,8 @@ English: Options › Language. On a Fire TV you see your own apps with their ban
 - **Cast** (screen icon at the top): iPhone/iPad via **AirPlay** with the open-source receiver
   [jqssun/android-airplay-server](https://github.com/jqssun/android-airplay-server) (`./foxtv.sh airplay`),
   Android phones via Fire TV screen mirroring, YouTube/Netflix as usual via the cast icon.
-- **App folders:** ☰ on an app › Folder – each folder becomes a row of its own.
+- **App folders:** ☰ on an app › Folder. One folder gets a row of its own; from two folders on they share
+  one "Folders" row of small cards with a preview of their apps – OK opens a folder, ☰ edits it.
 - **Weather** next to the clock (Options › Weather › Search place). The pill can be selected (right of
   the settings): OK shows the next hours and four days.
 - **Storage:** the options show the free space, the app menu (☰) the size of the app including data

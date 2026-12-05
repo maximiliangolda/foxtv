@@ -400,16 +400,38 @@ public final class Home extends Activity {
         for (App a : apps.recents) addToRow(recentRow, tile(a, RECENTS, false), 120, 68);
         folderBox.removeAllViews();
         folderScrolls.clear();
-        int f = 0;
-        for (java.util.Map.Entry<String, List<App>> e : apps.folders.entrySet()) {
-            int section = FOLDER + f++;
-            if (e.getValue().isEmpty()) continue;
-            folderBox.addView(section(e.getKey()));
+        int nonEmpty = 0;
+        for (List<App> in : apps.folders.values()) if (!in.isEmpty()) nonEmpty++;
+        if (nonEmpty >= 2) {
+            // Two folders or more share one row: a small card per folder, opened as a menu.
+            folderBox.addView(section(L.en ? "Folders" : "Ordner"));
             HorizontalScrollView hs = row();
             LinearLayout r = (LinearLayout) hs.getChildAt(0);
-            for (App a : e.getValue()) addToRow(r, tile(a, section, false), 120, 68);
+            for (java.util.Map.Entry<String, List<App>> e : apps.folders.entrySet()) {
+                if (e.getValue().isEmpty()) continue;
+                App fa = new App("folder:" + e.getKey());
+                fa.label = e.getKey();
+                Tile ft = new Tile(this, fa, FOLDER, false, new ArrayList<>(e.getValue()));
+                tiles.add(ft);
+                for (App a : e.getValue()) Art.load(this, a, this::artReady);
+                ft.folderArtChanged();
+                addToRow(r, ft, 120, 68);
+            }
             folderBox.addView(hs);
             folderScrolls.add(hs);
+        } else {
+            // A single folder keeps its own row: its apps are one press away.
+            int f = 0;
+            for (java.util.Map.Entry<String, List<App>> e : apps.folders.entrySet()) {
+                int section = FOLDER + f++;
+                if (e.getValue().isEmpty()) continue;
+                folderBox.addView(section(e.getKey()));
+                HorizontalScrollView hs = row();
+                LinearLayout r = (LinearLayout) hs.getChildAt(0);
+                for (App a : e.getValue()) addToRow(r, tile(a, section, false), 120, 68);
+                folderBox.addView(hs);
+                folderScrolls.add(hs);
+            }
         }
         for (App a : apps.others) grid.addView(tile(a, ALL, false));
 
@@ -452,7 +474,10 @@ public final class Home extends Activity {
     }
 
     private void artReady(App a) {
-        for (Tile t : tiles) if (t.app == a) t.invalidate();
+        for (Tile t : tiles) {
+            if (t.app == a) t.invalidate();
+            else if (t.folder != null && t.folder.contains(a)) t.folderArtChanged();
+        }
         // Remembered for "Licht folgt Bild": with copy-protected video the lamps take this colour.
         if (a.color != 0 && apps.prefs.getInt("color." + a.pkg, 0) != a.color) apps.prefs.edit().putInt("color." + a.pkg, a.color).apply();
         if (current != null && current.app == a) showAmbient(a);
@@ -504,7 +529,7 @@ public final class Home extends Activity {
 
     void focused(Tile t) {
         current = t;
-        setShelf(t.app.label, describe(t.app), t.arrivedFrom);
+        setShelf(t.app.label, t.folder != null ? folderInfo(t.folder) : describe(t.app), t.arrivedFrom);
         depth(t.getParent() == grid ? grid : (View) t.getParent().getParent());
         showAmbient(t.app);
         reveal(t);
@@ -751,22 +776,47 @@ public final class Home extends Activity {
     // ---------------------------------------------------------------- actions
 
     void launch(Tile t) {
+        if (t.folder != null) {
+            openFolder(t);
+            return;
+        }
+        launch(t, t.app);
+    }
+
+    /** Opens an app, growing out of the card 'from'. */
+    private void launch(View from, App a) {
         try {
-            Bundle zoom = ActivityOptions.makeScaleUpAnimation(t, 0, 0, t.getWidth(), t.getHeight()).toBundle();
-            startActivity(t.app.launchIntent(), zoom);
+            Bundle zoom = ActivityOptions.makeScaleUpAnimation(from, 0, 0, from.getWidth(), from.getHeight()).toBundle();
+            startActivity(a.launchIntent(), zoom);
             // The app grows out of its card while the home screen steps back behind it.
             content.setPivotX(scroll.getWidth() / 2f);
             content.setPivotY(scroll.getScrollY() + scroll.getHeight() / 2f);
             content.animate().scaleX(0.93f).scaleY(0.93f).alpha(0.35f).setDuration(320)
                     .setInterpolator(new DecelerateInterpolator(2f)).start();
-            apps.used(t.app);
+            apps.used(a);
             stale = true;
         } catch (ActivityNotFoundException | SecurityException e) {
-            Toast.makeText(this, t.app.label + (L.en ? " can't be opened" : " lässt sich nicht öffnen"), Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, a.label + (L.en ? " can't be opened" : " lässt sich nicht öffnen"), Toast.LENGTH_SHORT).show();
         }
     }
 
+    /** "3 Apps", the line under a folder's name. */
+    private static String folderInfo(List<App> in) {
+        return L.en ? (in.size() == 1 ? "1 app" : in.size() + " apps") : (in.size() == 1 ? "1 App" : in.size() + " Apps");
+    }
+
+    /** A folder card opens as a menu of its apps; ☰ there edits the folder. */
+    private void openFolder(final Tile t) {
+        List<Sheet.Row> rows = new ArrayList<>();
+        for (final App a : t.folder) rows.add(new Sheet.Row(a.label, () -> launch(t, a)));
+        sheet.open(t.app.label, folderInfo(t.folder), rows);
+    }
+
     void menu(final Tile t) {
+        if (t.folder != null) {
+            folderEdit(t.app.label);
+            return;
+        }
         final App a = t.app;
         final boolean fav = apps.isFavorite(a);
         List<Sheet.Row> rows = new ArrayList<>();
@@ -1007,7 +1057,8 @@ public final class Home extends Activity {
     private void launchApp(App a) {
         Tile t = find(a.pkg, FAVORITES);
         if (t == null) t = find(a.pkg, ALL);
-        if (t != null) launch(t);
+        if (t == null) for (Tile x : tiles) if (x.folder != null && x.folder.contains(a)) t = x;
+        if (t != null) launch((View) t, a);
         else open(a.launchIntent());
     }
 
@@ -1040,6 +1091,7 @@ public final class Home extends Activity {
         refresh();
         int i = folder == null ? -1 : apps.folderNames().indexOf(folder.replace("|", " ").trim());
         Tile t = find(a.pkg, i < 0 ? ALL : FOLDER + i);
+        if (t == null && i >= 0) t = find("folder:" + folder.replace("|", " ").trim(), FOLDER);   // shared row
         if (t != null) t.requestFocus();
     }
 

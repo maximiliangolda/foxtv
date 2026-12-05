@@ -30,6 +30,8 @@ import android.view.animation.OvershootInterpolator;
  */
 final class Tile extends View {
     final App app;
+    /** A folder card (the shared "Ordner" row): its apps, shown as a 2×2 preview; null for an app card. */
+    final java.util.List<App> folder;
     /** Which section the card sits in, so focus can come back to the same one. */
     final int section;
     /** The direction the focus came from (View.FOCUS_*), for the title's slide in Home. */
@@ -53,9 +55,14 @@ final class Tile extends View {
     private Bitmap shaded;
 
     Tile(Home h, App app, int section, boolean big) {
+        this(h, app, section, big, null);
+    }
+
+    Tile(Home h, App app, int section, boolean big, java.util.List<App> folder) {
         super(h);
         home = h;
         this.app = app;
+        this.folder = folder;
         this.section = section;
         radius = h.dp(big ? 14 : 11);
         scaleUp = big ? 0.12f : 0.14f;
@@ -228,7 +235,8 @@ final class Tile extends View {
         if (w == 0) return;
         int glow = app.color != 0 ? app.color : home.accent();
 
-        if (app.art != null && app.banner) drawBanner(c, w, h);
+        if (folder != null) drawFolderCard(c, w, h);
+        else if (app.art != null && app.banner) drawBanner(c, w, h);
         else drawIconCard(c, w, h);
 
         // A fine light along the top edge, like glass in grazing light; brighter when focused.
@@ -390,6 +398,53 @@ final class Tile extends View {
             tmp.set(w / 2f - size / 2, h / 2f - size / 2, w / 2f + size / 2, h / 2f + size / 2);
             c.drawBitmap(app.art, null, tmp, art);
         }
+    }
+
+    /**
+     * A folder: a dark card in the colour of its first app, with its first four apps as small
+     * rounded previews in a 2×2 grid, like folders on a phone.
+     */
+    private void drawFolderCard(Canvas c, int w, int h) {
+        drawIconCard(c, w, h);                                       // the card, without art (app.art is null)
+        float pad = h * 0.13f, gap = h * 0.07f;
+        float cw = (w - 2 * pad - gap) / 2f, ch = (h - 2 * pad - gap) / 2f, r = home.dp(4);
+        for (int i = 0; i < Math.min(4, folder.size()); i++) {
+            App a = folder.get(i);
+            float x = pad + (i % 2) * (cw + gap), y = pad + (i / 2) * (ch + gap);
+            tmp.set(x, y, x + cw, y + ch);
+            int save = c.save();
+            clip.reset();
+            clip.addRoundRect(tmp, r, r, android.graphics.Path.Direction.CW);
+            c.clipPath(clip);
+            fill.setShader(null);
+            fill.setColor(a.color != 0 ? mix(a.color, 0xFF000000, 0.35f) : 0xFF3A3A40);
+            c.drawRect(tmp, fill);
+            if (a.art != null) {
+                float bw = a.art.getWidth(), bh = a.art.getHeight();
+                float scale = a.banner ? Math.max(cw / bw, ch / bh) : ch * 0.8f / bh;
+                float dw = bw * scale, dh = bh * scale;
+                tmp.set(x + (cw - dw) / 2, y + (ch - dh) / 2, x + (cw + dw) / 2, y + (ch + dh) / 2);
+                c.drawBitmap(a.art, null, tmp, art);
+            }
+            c.restoreToCount(save);
+        }
+    }
+
+    private final android.graphics.Path clip = new android.graphics.Path();
+
+    /** A folder card takes the colour (and ambient picture) of its first app that has one. */
+    void folderArtChanged() {
+        if (folder == null) return;
+        for (App a : folder) {
+            if (a.color == 0) continue;
+            if (app.color != a.color) {
+                app.color = a.color;
+                app.blur = a.blur;
+                cardShader = null;
+            }
+            break;
+        }
+        invalidate();
     }
 
     static int withAlpha(int color, int alpha) {
