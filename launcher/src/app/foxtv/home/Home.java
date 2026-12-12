@@ -602,6 +602,11 @@ public final class Home extends Activity {
         v.animate().alpha(to).setDuration(280).setInterpolator(new DecelerateInterpolator()).start();
     }
 
+    /** New weather or a new place: "Himmel" shows it at once, not only at the next ten-minute look. */
+    void skyChanged() {
+        if (ambient != null) ambient.refreshSky();
+    }
+
     /** "Himmel" follows the day and the weather: looked at again every ten minutes while in front. */
     private final Runnable skyTick = new Runnable() {
         @Override

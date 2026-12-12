@@ -59,6 +59,7 @@ final class Weather extends View {
         setVisibility(s.contains("w.lat") && !temp.isEmpty() ? VISIBLE : GONE);
         requestLayout();
         invalidate();
+        home.skyChanged();                                   // "Himmel" follows new weather at once
     }
 
     /** Fetches new values when the last ones are older than 30 minutes (or force). */
@@ -66,6 +67,7 @@ final class Weather extends View {
         final SharedPreferences s = prefs();
         if (!s.contains("w.lat")) {
             setVisibility(GONE);
+            home.skyChanged();
             return;
         }
         if (!force && System.currentTimeMillis() - s.getLong("w.time", 0) < EVERY_MS) return;
