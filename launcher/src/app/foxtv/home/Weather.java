@@ -51,7 +51,7 @@ final class Weather extends View {
         return home.apps.prefs;
     }
 
-    private void load() {
+    void load() {
         SharedPreferences s = prefs();
         temp = s.getString("w.temp", "");
         code = s.getInt("w.code", -1);
@@ -75,19 +75,26 @@ final class Weather extends View {
                 s.getFloat("w.lat", 0), s.getFloat("w.lon", 0));
         Net.async(() -> new JSONObject(Net.get(url)).getJSONObject("current"), cur -> {
             if (cur == null) return;
-            s.edit().putString("w.temp", Math.round(cur.optDouble("temperature_2m")) + "°")
-                    .putInt("w.code", cur.optInt("weather_code"))
-                    .putBoolean("w.day", cur.optInt("is_day", 1) == 1)
-                    .putLong("w.time", System.currentTimeMillis()).apply();
+            keep(s.edit(), cur).apply();
             load();
             setAlpha(0);
             animate().alpha(1).setDuration(400).start();
         });
     }
 
+    /** The present weather for the pill. */
+    private static SharedPreferences.Editor keep(SharedPreferences.Editor e, JSONObject cur) {
+        return e.putString("w.temp", Math.round(cur.optDouble("temperature_2m")) + "°")
+                .putInt("w.code", cur.optInt("weather_code"))
+                .putBoolean("w.day", cur.optInt("is_day", 1) == 1)
+                .putLong("w.time", System.currentTimeMillis());
+    }
+
     /**
      * The forecast: now, the next hours in three-hour steps, and four days (all fit, nothing to scroll).
      * Open-Meteo, like the current weather: no key, no account, only the place's coordinates.
+     * The last answer is kept, so the menu opens complete at once and only its values change;
+     * its present weather also updates the pill, so both always agree.
      */
     static void forecast(Context c, Consumer<List<Sheet.Row>> done) {
         final SharedPreferences s = c.getSharedPreferences("foxtv", Context.MODE_PRIVATE);
@@ -97,43 +104,110 @@ final class Weather extends View {
                         + "&hourly=temperature_2m,weather_code,is_day"
                         + "&daily=weather_code,temperature_2m_max,temperature_2m_min&forecast_days=6&timezone=auto",
                 s.getFloat("w.lat", 0), s.getFloat("w.lon", 0));
+        final float lat = s.getFloat("w.lat", 0), lon = s.getFloat("w.lon", 0);
         Net.async(() -> {
-            JSONObject o = new JSONObject(Net.get(url));
-            List<Sheet.Row> rows = new java.util.ArrayList<>();
-            JSONObject cur = o.getJSONObject("current");
-            int code = cur.optInt("weather_code");
-            rows.add(Sheet.Row.data(icon(code, cur.optInt("is_day", 1) == 1), L.en ? "Now" : "Jetzt",
-                    Math.round(cur.optDouble("temperature_2m")) + "°  ·  " + name(code)));
-            // The next hours: find the current hour, then every third one.
-            JSONObject h = o.getJSONObject("hourly");
-            org.json.JSONArray times = h.getJSONArray("time");
-            String nowHour = cur.optString("time").length() >= 13 ? cur.optString("time").substring(0, 13) : "";
-            int at = 0;
-            for (int i = 0; i < times.length(); i++) if (times.getString(i).startsWith(nowHour)) at = i;
-            for (int k = 1; k <= 3; k++) {
-                int i = at + 3 * k;
-                if (i >= times.length()) break;
-                int hc = h.getJSONArray("weather_code").optInt(i);
-                String hour = times.getString(i).substring(11, 13);
-                rows.add(Sheet.Row.data(icon(hc, h.getJSONArray("is_day").optInt(i, 1) == 1),
-                        L.en ? hour + ":00" : Integer.parseInt(hour) + " Uhr",
-                        Math.round(h.getJSONArray("temperature_2m").optDouble(i)) + "°  ·  " + name(hc)));
-            }
-            // Four days.
-            JSONObject d = o.getJSONObject("daily");
-            org.json.JSONArray days = d.getJSONArray("time");
-            java.text.SimpleDateFormat in = new java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US);
-            java.text.SimpleDateFormat out = new java.text.SimpleDateFormat("EEEE", Locale.getDefault());
-            for (int i = 0; i < Math.min(4, days.length()); i++) {
-                int dc = d.getJSONArray("weather_code").optInt(i);
-                String day = i == 0 ? (L.en ? "Today" : "Heute") : i == 1 ? (L.en ? "Tomorrow" : "Morgen")
-                        : out.format(in.parse(days.getString(i)));
-                rows.add(Sheet.Row.data(icon(dc, true), day,
-                        Math.round(d.getJSONArray("temperature_2m_max").optDouble(i)) + "° / "
-                                + Math.round(d.getJSONArray("temperature_2m_min").optDouble(i)) + "°"));
+            String json = Net.get(url);
+            JSONObject o = new JSONObject(json);
+            List<Sheet.Row> rows = rows(o, true);
+            // Kept only while the place is still the one asked for (it may change while this loads).
+            if (s.getFloat("w.lat", 0) == lat && s.getFloat("w.lon", 0) == lon && s.contains("w.lat")) {
+                keep(s.edit().putString("w.fc", json), o.getJSONObject("current")).apply();
             }
             return rows;
         }, done);
+    }
+
+    /** The forecast as last fetched, or rows to fill in while it loads: the menu has its size at once. */
+    static List<Sheet.Row> cached(Context c) {
+        String json = c.getSharedPreferences("foxtv", Context.MODE_PRIVATE).getString("w.fc", null);
+        try {
+            if (json != null) return rows(new JSONObject(json), false);
+        } catch (Exception e) {
+            // too old or unreadable: placeholders below
+        }
+        List<Sheet.Row> rows = new ArrayList<>();
+        java.util.Calendar cal = java.util.Calendar.getInstance();
+        rows.add(Sheet.Row.data(R.drawable.w_cloud, L.en ? "Now" : "Jetzt", "", "–").faint());
+        for (int k = 1; k <= 3; k++) {
+            int hour = (cal.get(java.util.Calendar.HOUR_OF_DAY) + 3 * k) % 24;
+            rows.add(Sheet.Row.data(R.drawable.w_cloud, hourLabel(hour), "", "–").faint());
+        }
+        java.text.SimpleDateFormat out = new java.text.SimpleDateFormat("EEEE", Locale.getDefault());
+        for (int i = 0; i < 4; i++) {
+            rows.add(Sheet.Row.data(R.drawable.w_cloud, dayLabel(i, out.format(cal.getTime())), "", "–").faint());
+            cal.add(java.util.Calendar.DAY_OF_MONTH, 1);
+        }
+        return rows;
+    }
+
+    private static String hourLabel(int hour) {
+        return L.en ? String.format(Locale.US, "%02d:00", hour) : hour + " Uhr";
+    }
+
+    private static String dayLabel(int i, String weekday) {
+        return i == 0 ? (L.en ? "Today" : "Heute") : i == 1 ? (L.en ? "Tomorrow" : "Morgen") : weekday;
+    }
+
+    /**
+     * Forecast rows from an Open-Meteo answer. A fresh one is read from the server's present hour;
+     * a kept one (fresh false) from the device clock in the place's time, so it stays right for days,
+     * and "now" then shows that hour's forecast.
+     */
+    private static List<Sheet.Row> rows(JSONObject o, boolean fresh) throws Exception {
+        List<Sheet.Row> rows = new ArrayList<>();
+        JSONObject h = o.getJSONObject("hourly");
+        JSONArray times = h.getJSONArray("time");
+        JSONObject cur = o.getJSONObject("current");
+        String nowHour;
+        if (fresh) {
+            nowHour = cur.optString("time");
+        } else {
+            java.text.SimpleDateFormat iso = new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH", Locale.US);
+            iso.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
+            nowHour = iso.format(new java.util.Date(System.currentTimeMillis() + o.optLong("utc_offset_seconds") * 1000));
+        }
+        nowHour = nowHour.length() >= 13 ? nowHour.substring(0, 13) : "";
+        int at = -1;
+        for (int i = 0; i < times.length(); i++) if (times.getString(i).startsWith(nowHour)) at = i;
+        if (at < 0) {
+            if (!fresh) throw new IllegalStateException("outdated");
+            at = 0;
+        }
+        if (fresh) {
+            int code = cur.optInt("weather_code");
+            rows.add(Sheet.Row.data(icon(code, cur.optInt("is_day", 1) == 1), L.en ? "Now" : "Jetzt",
+                    name(code), Math.round(cur.optDouble("temperature_2m")) + "°"));
+        }
+        // "Now" from a kept answer, then every third hour.
+        for (int k = fresh ? 1 : 0; k <= 3; k++) {
+            int i = at + 3 * k;
+            if (i >= times.length()) break;
+            int hc = h.getJSONArray("weather_code").optInt(i);
+            rows.add(Sheet.Row.data(icon(hc, h.getJSONArray("is_day").optInt(i, 1) == 1),
+                    k == 0 ? (L.en ? "Now" : "Jetzt") : hourLabel(Integer.parseInt(times.getString(i).substring(11, 13))),
+                    name(hc), Math.round(h.getJSONArray("temperature_2m").optDouble(i)) + "°"));
+        }
+        // Four days, from the place's today.
+        JSONObject d = o.getJSONObject("daily");
+        JSONArray days = d.getJSONArray("time");
+        int today = -1;
+        for (int i = 0; nowHour.length() >= 10 && i < days.length(); i++) {
+            if (days.getString(i).equals(nowHour.substring(0, 10))) today = i;
+        }
+        if (today < 0) {
+            if (!fresh) throw new IllegalStateException("outdated");
+            today = 0;
+        }
+        java.text.SimpleDateFormat in = new java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US);
+        java.text.SimpleDateFormat out = new java.text.SimpleDateFormat("EEEE", Locale.getDefault());
+        for (int i = 0; i < 4 && today + i < days.length(); i++) {
+            int j = today + i;
+            int dc = d.getJSONArray("weather_code").optInt(j);
+            rows.add(Sheet.Row.data(icon(dc, true), dayLabel(i, out.format(in.parse(days.getString(j)))), name(dc),
+                    Math.round(d.getJSONArray("temperature_2m_max").optDouble(j)) + "° / "
+                            + Math.round(d.getJSONArray("temperature_2m_min").optDouble(j)) + "°"));
+        }
+        return rows;
     }
 
     /** A short word for a WMO weather code. */
@@ -176,12 +250,12 @@ final class Weather extends View {
         String[] ll = place.id.split(",");
         c.getSharedPreferences("foxtv", Context.MODE_PRIVATE).edit()
                 .putFloat("w.lat", Float.parseFloat(ll[0])).putFloat("w.lon", Float.parseFloat(ll[1]))
-                .putString("w.name", place.extra).remove("w.time").remove("w.temp").apply();
+                .putString("w.name", place.extra).remove("w.time").remove("w.temp").remove("w.fc").apply();
     }
 
     static void clear(Context c) {
         SharedPreferences.Editor e = c.getSharedPreferences("foxtv", Context.MODE_PRIVATE).edit();
-        for (String k : new String[] {"w.lat", "w.lon", "w.name", "w.time", "w.temp", "w.code", "w.day"}) e.remove(k);
+        for (String k : new String[] {"w.lat", "w.lon", "w.name", "w.time", "w.temp", "w.code", "w.day", "w.fc"}) e.remove(k);
         e.apply();
     }
 

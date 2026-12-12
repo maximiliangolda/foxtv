@@ -10,6 +10,8 @@
 #   ./foxtv.sh airplay        AirPlay-Empfänger fürs iPhone/iPad installieren (F-Droid, Open Source)
 #   ./foxtv.sh homeassistant  Home Assistant als Lichtquelle verbinden (statt Hue Bridge)
 #   ./foxtv.sh status         was gerade eingestellt ist
+#   ./foxtv.sh backup         FoxTV-Einstellungen sichern (Favoriten, Ordner, Look, Licht) nach backup/
+#   ./foxtv.sh restore        gesicherte FoxTV-Einstellungen zurückspielen, z. B. nach einem Werksreset
 #   ./foxtv.sh undo           alles zurück wie vorher (aus backup/<Seriennummer>.state)
 #
 # Mehrere Geräte: ADB_SERIAL=<ip:5555> ./foxtv.sh ...
@@ -398,6 +400,39 @@ cmd_homeassistant() {
   fi
 }
 
+# FoxTV-Einstellungen als base64-JSON direkt aus der App (Empfänger nur für die ADB-Shell).
+cmd_backup() {
+  need_device
+  say "FoxTV-Einstellungen sichern"
+  local data file=backup/$SERIAL.foxtv
+  data=$(sh_ am broadcast -n "$PKG/.Backup" -a "$PKG.EXPORT" 2>&1 | sed -n 's/.*data="\(.*\)".*/\1/p')
+  [[ $data =~ ^[A-Za-z0-9+/=]+$ ]] || { row "Sicherung" "keine Antwort – FoxTV aktuell? ./foxtv.sh update"; return 1; }
+  ( umask 077; printf '%s\n' "$data" > "$file" )
+  row "Sicherung" "$file"
+  info "Enthält auch die Kopplung mit Hue bzw. Home Assistant: nicht weitergeben."
+}
+
+cmd_restore() {
+  need_device
+  say "FoxTV-Einstellungen zurückspielen"
+  local file=${1:-backup/$SERIAL.foxtv} out
+  if [[ ! -f $file ]]; then
+    # Nach einem Werksreset kann die Seriennummer dieselbe sein, sonst die neueste Sicherung.
+    file=$(ls -t backup/*.foxtv 2>/dev/null | head -1 || true)
+  fi
+  [[ -n $file && -f $file ]] || { row "Sicherung" "keine gefunden (erst ./foxtv.sh backup)"; return 1; }
+  [[ -n $(sh_ pm path $PKG 2>/dev/null) ]] || { row "FoxTV" "nicht installiert (erst ./foxtv.sh install)"; return 1; }
+  ask "Einstellungen aus $file übernehmen? Die jetzigen werden ersetzt." || return 0
+  out=$(sh_ am broadcast -n "$PKG/.Backup" -a "$PKG.IMPORT" --es data "$(tr -d '\n' < "$file")" 2>&1 \
+    | sed -n 's/.*data="\(.*\)".*/\1/p')
+  [[ $out == ok ]] || { row "Sicherung" "${out:-keine Antwort – FoxTV aktuell? ./foxtv.sh update}"; return 1; }
+  # Neu starten, damit FoxTV die Einstellungen liest; danach den HOME-Dienst neu binden.
+  sh_ am force-stop $PKG >/dev/null
+  set_guard on
+  sh_ am start -n "$PKG/.Home" >/dev/null 2>&1 || true
+  row "Sicherung" "übernommen ($file)"
+}
+
 cmd_all() {
   need_device
   ask "FoxTV installieren und HOME-Taste übernehmen?" && cmd_install
@@ -412,6 +447,7 @@ case ${1:-} in
   connect) shift; cmd_connect "$@" ;;
   airplay) shift; cmd_airplay "$@" ;;
   homeassistant) cmd_homeassistant ;;
-  install|update|debloat|privacy|status|undo|all) "cmd_$1" ;;
-  *) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  install|update|debloat|privacy|status|undo|all|backup) "cmd_$1" ;;
+  restore) shift; cmd_restore "$@" ;;
+  *) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

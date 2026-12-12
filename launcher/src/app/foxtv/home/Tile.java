@@ -322,7 +322,7 @@ final class Tile extends View {
             // Lit from above: the glow reaches little upwards (not over the row's title), wide to
             // the sides and below.
             tmp.set(-r, -r * 0.3f + home.dp(4), w + r, h + r * 1.25f);
-            haloPaint.setAlpha(Math.round(255 * Math.min(1, focus)));
+            haloPaint.setAlpha(Math.round(205 * Math.min(1, focus)));      // a touch below full: light, not a spotlight
             c.drawBitmap(halo, null, tmp, haloPaint);
         }
 

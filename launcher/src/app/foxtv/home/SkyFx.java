@@ -201,7 +201,8 @@ final class SkyFx extends View {
         Bitmap b = Bitmap.createBitmap(Math.max(1, Math.round(w * q)), Math.max(1, Math.round(h * q)), Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(b);
         c.scale(q, q);
-        Paint p = new Paint(Paint.DITHER_FLAG);
+        // No dithering: its grain, stretched four times and drifting, looked like noise.
+        Paint p = new Paint();
         int col = Tile.withAlpha(tint, Math.round(255 * alpha));
         for (int i = 0; i < clusters; i++) {
             float cx = rnd.nextFloat() * w, cy = h * (yFrom + rnd.nextFloat() * (yTo - yFrom));

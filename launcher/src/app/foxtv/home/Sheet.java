@@ -29,15 +29,26 @@ final class Sheet extends FrameLayout {
         final Runnable ok;
         final Supplier<String> value;
         final IntConsumer step;
-        boolean info, data;
+        boolean info, data, faint;
         int icon;
+        String detail;
 
-        /** A fact to read with a symbol, its value on the right (the forecast); OK does nothing. */
-        static Row data(int icon, String label, String value) {
+        /**
+         * A fact to read (the forecast): symbol, label, a detail in its own column and the value on
+         * the right, so details and values line up from row to row. OK does nothing.
+         */
+        static Row data(int icon, String label, String detail, String value) {
             Row r = new Row(label, null, () -> value, null);
             r.data = true;
             r.icon = icon;
+            r.detail = detail;
             return r;
+        }
+
+        /** Shown pale: a placeholder until the real value comes. */
+        Row faint() {
+            faint = true;
+            return this;
         }
 
         /** A line of text to read, e.g. a step of an instruction; OK does nothing. */
@@ -486,11 +497,17 @@ final class Sheet extends FrameLayout {
                 v.addView(iv, ilp);
             }
             label.setSingleLine();
-            v.addView(label, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));
-            TextView val = Ui.style(new TextView(home), Ui.medium, 17, 0xCCFFFFFF);
+            v.addView(label, new LinearLayout.LayoutParams(home.px(112), LayoutParams.WRAP_CONTENT));
+            TextView detail = Ui.style(new TextView(home), Ui.text, 16, VALUE);
+            detail.setSingleLine();
+            detail.setEllipsize(TextUtils.TruncateAt.END);
+            detail.setText(row.detail == null ? "" : L.s(row.detail));
+            v.addView(detail, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));
+            TextView val = Ui.style(new TextView(home), Ui.medium, 17, 0xE6FFFFFF);
             val.setSingleLine();
             val.setText(L.s(row.value.get()));
             v.addView(val);
+            if (row.faint) v.setAlpha(0.35f);
             return v;
         } else {
             label.setSingleLine();

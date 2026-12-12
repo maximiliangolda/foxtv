@@ -166,6 +166,16 @@ public final class Home extends Activity {
         decor.invalidate();
     }
 
+    /**
+     * The screensaver and Fire TV's own panels cover FoxTV without pausing it: the background
+     * stands still while FoxTV is not in front, and moves again when it is.
+     */
+    @Override
+    public void onWindowFocusChanged(boolean focus) {
+        super.onWindowFocusChanged(focus);
+        if (inFront) ambient.live(focus);
+    }
+
     @Override
     protected void onPause() {
         getWindow().getDecorView().removeCallbacks(watchAirPlay);
@@ -255,14 +265,16 @@ public final class Home extends Activity {
             chipLp.leftMargin = px(8);
             bar.addView(c, chipLp);
         }
-        // Weather and time sit in a frosted pill, so they read as status, not as buttons.
+        // Weather and time sit in a pill of glass like the menus (a light top, the same fine edge;
+        // no blur, as the background moves), so they read as status, not as buttons.
         LinearLayout status = new LinearLayout(this);
         status.setOrientation(LinearLayout.HORIZONTAL);
         status.setGravity(Gravity.CENTER_VERTICAL);
         status.setPadding(px(16), 0, px(18), 0);
-        android.graphics.drawable.GradientDrawable pill = new android.graphics.drawable.GradientDrawable();
-        pill.setColor(0x1FFFFFFF);
-        pill.setStroke(Math.max(1, px(1)), 0x14FFFFFF);
+        final int[] glass = {0x2EFFFFFF, 0x12FFFFFF}, white = {0xFFF5F5F7, 0xFFF5F5F7};
+        android.graphics.drawable.GradientDrawable pill = new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, glass);
+        pill.setStroke(Math.max(1, px(1)), 0x24FFFFFF);
         pill.setCornerRadius(dp(20));
         status.setBackground(pill);
         weather = new Weather(this);
@@ -280,7 +292,7 @@ public final class Home extends Activity {
         status.setClickable(true);
         status.setOnClickListener(v -> forecast());
         status.setOnFocusChangeListener((v, f) -> {
-            pill.setColor(f ? 0xFFF5F5F7 : 0x1FFFFFFF);
+            pill.setColors(f ? white : glass);
             weather.setInk(f ? 0xFF0A0A0C : 0xE6FFFFFF);
             clock.setTextColor(f ? 0xFF0A0A0C : Color.WHITE);
             v.animate().scaleX(f ? 1.06f : 1f).scaleY(f ? 1.06f : 1f).setDuration(160).start();
@@ -961,12 +973,15 @@ public final class Home extends Activity {
             return;
         }
         final String place = apps.prefs.getString("w.name", "");
-        sheet.open(place, L.s("Vorhersage"), new ArrayList<Sheet.Row>());
+        // The last forecast (or blanks) at once, so the menu does not grow when the new one comes.
+        sheet.open(place, L.s("Vorhersage"), Weather.cached(this));
         Weather.forecast(this, rows -> {
             if (!sheet.isOpen() || !place.equals(sheet.heading())) return;
             if (rows == null) {
-                rows = new ArrayList<>();
+                rows = Weather.cached(this);
                 rows.add(Sheet.Row.info("Keine Verbindung"));
+            } else {
+                weather.load();                               // the pill shows the same weather
             }
             sheet.refill(rows);
         });

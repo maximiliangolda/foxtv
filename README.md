@@ -23,7 +23,7 @@ English: Options › Language. On a Fire TV you see your own apps with their ban
 
 ## What FoxTV is
 
-- **186 KB**, plain Java, no libraries (about 64 KB of it is the Inter font).
+- **About 200 KB**, plain Java, no libraries (about 64 KB of it is the Inter font).
 - **Two permissions:** *wake lock*, only so that the light can be set back when the TV is switched off,
   before the stick falls asleep – and *Internet*, only for these destinations (all in `Net.java`): the **Hue Bridge** or
   **Home Assistant on your home network** and **Open-Meteo** for the weather (only your place's coordinates, at most every
@@ -85,7 +85,7 @@ English: Options › Language. On a Fire TV you see your own apps with their ban
 - **App folders:** ☰ on an app › Folder. One folder gets a row of its own; from two folders on they share
   one "Folders" row of small cards with a preview of their apps – OK opens a folder, ☰ edits it.
 - **Weather** next to the clock (Options › Weather › Search place). The pill can be selected (right of
-  the settings): OK shows the next hours and four days.
+  the settings): OK shows the next hours and four days, at once from the last forecast while the new one loads.
 - **Storage:** the options show the free space, the app menu (☰) the size of the app including data
   and cache (for that, `foxtv.sh` grants usage access once).
 - **Help for the Pro buttons 1 & 2** in the options.
@@ -150,6 +150,8 @@ Or one at a time:
 | `./foxtv.sh homeassistant` | connect Home Assistant as the light source (address and token, checked at once) |
 | `./foxtv.sh status` | current state |
 | `./foxtv.sh undo` | everything back exactly (from `backup/<serial>.state`) |
+| `./foxtv.sh backup` | saves FoxTV's settings (favourites, folders, look, weather place, light pairing) to `backup/<serial>.foxtv` |
+| `./foxtv.sh restore` | puts them back, e.g. after a factory reset or on a second stick |
 
 The script's own messages are in German.
 
@@ -207,6 +209,7 @@ launcher/src/…/HueSync.java   light follows picture: 64×36 capture, color per
 launcher/src/…/Dtls.java      small DTLS 1.2 PSK client for the Hue Entertainment API
 launcher/src/…/Ha.java        Home Assistant: areas, scenes, lamps (REST API)
 launcher/src/…/HaSetup.java   takes address and token from foxtv.sh (adb only)
+launcher/src/…/Backup.java    settings backup and restore for foxtv.sh (adb only)
 launcher/src/…/Weather.java   weather (Open-Meteo) and its icons
 launcher/src/…/Net.java       the only network code (Hue Bridge, Open-Meteo)
 ```

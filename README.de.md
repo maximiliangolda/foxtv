@@ -22,7 +22,7 @@ Launcher), mit eigenem Design für OLED-Fernseher.
 
 ## Was FoxTV ist
 
-- **186 KB**, reines Java, keine Bibliotheken (davon ~64 KB für die Schrift Inter).
+- **Rund 200 KB**, reines Java, keine Bibliotheken (davon ~64 KB für die Schrift Inter).
 - **Zwei Berechtigungen:** *Wake Lock*, nur damit beim Ausschalten des Fernsehers das Licht noch
   zurückgesetzt wird, bevor der Stick einschläft – und *Internet*, nur für diese Ziele (alles in `Net.java`): die **Hue Bridge** bzw.
   **Home Assistant im Heimnetz** und **Open-Meteo** fürs Wetter (nur die Koordinaten deines Orts, höchstens alle 30 Min. und
@@ -83,7 +83,7 @@ Launcher), mit eigenem Design für OLED-Fernseher.
 - **App-Ordner:** ☰ auf einer App › Ordner. Ein Ordner bekommt eine eigene Reihe; ab zwei Ordnern teilen sie
   sich eine Reihe „Ordner“ mit kleinen Karten samt Vorschau ihrer Apps – OK öffnet einen Ordner, ☰ bearbeitet ihn.
 - **Wetter** neben der Uhr (Optionen › Wetter › Ort suchen). Die Pille lässt sich anwählen (rechts neben
-  den Einstellungen): OK zeigt die nächsten Stunden und vier Tage.
+  den Einstellungen): OK zeigt die nächsten Stunden und vier Tage, sofort aus der letzten Vorhersage, während die neue lädt.
 - **Speicher:** Optionen zeigen den freien Platz, das App-Menü (☰) die Größe der App samt Daten und Cache
   (dafür erlaubt `foxtv.sh` einmalig den Nutzungszugriff).
 - **Hilfe zu den Pro-Tasten 1 & 2** in den Optionen.
@@ -149,6 +149,8 @@ Oder einzeln:
 | `./foxtv.sh homeassistant` | Home Assistant als Lichtquelle verbinden (Adresse und Token, wird sofort geprüft) |
 | `./foxtv.sh status` | aktueller Stand |
 | `./foxtv.sh undo` | alles exakt zurück (aus `backup/<Seriennummer>.state`) |
+| `./foxtv.sh backup` | sichert die FoxTV-Einstellungen (Favoriten, Ordner, Look, Wetter-Ort, Licht-Kopplung) nach `backup/<Seriennummer>.foxtv` |
+| `./foxtv.sh restore` | spielt sie zurück, z. B. nach einem Werksreset oder auf einen zweiten Stick |
 
 **Danach ADB wieder ausschalten** (Entwickleroptionen → ADB-Debugging: AUS). FoxTV läuft ohne ADB weiter;
 ein offener Port 5555 im Heimnetz ist ein Sicherheitsrisiko.
@@ -200,6 +202,7 @@ launcher/src/…/HueSync.java   Licht folgt Bild: Bildaufnahme 64×36, Farben je
 launcher/src/…/Dtls.java      kleiner DTLS-1.2-PSK-Client für die Hue Entertainment API
 launcher/src/…/Ha.java        Home Assistant: Bereiche, Szenen, Lampen (REST-API)
 launcher/src/…/HaSetup.java   nimmt Adresse und Token von foxtv.sh entgegen (nur über adb)
+launcher/src/…/Backup.java    Sicherung und Wiederherstellung der Einstellungen für foxtv.sh (nur über adb)
 launcher/src/…/Weather.java   Wetter (Open-Meteo) und seine Symbole
 launcher/src/…/Net.java       der einzige Netzwerk-Code (Hue Bridge, Open-Meteo)
 ```
